@@ -1,6 +1,6 @@
-# V4.3 protocol
+# EvoReflex protocol
 
-[Overview](../README.md) · [Collection profile](../configs/v43_collection.json) · [Training](training.md)
+[Overview](../README.md) · [Collection profile](../configs/collection.json) · [Training](training.md)
 
 ## Balanced discovery
 
@@ -39,8 +39,8 @@ relevant patch differences can each contribute another factor of 0.8.
 | `s1_only` | Run S1 without S2 | A missed native attempt restores S1-first support. |
 
 The transition rule uses two consecutive rounds. A safety or skill veto in the
-latest evidence selects hybrid directly. See [native success and weights](../evoreflex/evolve/v43/memory.py)
-and [the complete transition conditions](../evoreflex/evolve/v43/inheritance.py).
+latest evidence selects hybrid directly. See [native success and weights](../evoreflex/evolve/adaptation/memory.py)
+and [the complete transition conditions](../evoreflex/evolve/adaptation/inheritance.py).
 
 ## Policy consolidation
 

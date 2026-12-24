@@ -175,7 +175,7 @@ def loss_weights(selected, indices, summary, alpha, chunk=10, *, pure_code_weigh
     if pure_code_weight not in (1.0, 0.5):
         raise ValueError("Invalid Code imitation weight")
     if pure_code_weight != 1.0:
-        from ..v43.imitation import all_code, PURE_CODE_SCOPE
+        from ..adaptation.imitation import all_code, PURE_CODE_SCOPE
     code_windows = set()
     pure_trajectories = 0
     offset = 0

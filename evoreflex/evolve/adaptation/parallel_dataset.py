@@ -1,4 +1,4 @@
-"""Deterministic per-episode LeRobot v2.1 materialization for V4.3.
+"""Deterministic per-episode LeRobot v2.1 materialization.
 
 Each child owns a private one-episode dataset. The parent alone writes the
 shared task table, episode statistics, metadata and final readiness marker.

@@ -9,7 +9,7 @@ from ..v4.metrics import metrics, report
 from ..v41.attribution import bridge_ok
 from ..v41.reporting import elapsed, paired_report, save_yield, seal
 from .integration import bridge_keys, priority
-from ..v43 import memory
+from ..adaptation import memory
 
 
 def bridge(engine, number, directory, policy, parent, draft, selected, records, used):

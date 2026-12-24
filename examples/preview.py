@@ -7,12 +7,12 @@ from collections import Counter
 from evoreflex.evolve.v3.sampling import build_plan
 from evoreflex.evolve.v4.schedule import frame_plan
 from evoreflex.evolve.v42 import Protocol
-from evoreflex.evolve.v43 import inheritance, integration, sampling
+from evoreflex.evolve.adaptation import inheritance, integration, sampling
 
 
 def coverage(number, seed, tasks):
     """Construct a toy window pool and check the resulting schedule."""
-    config = {"v43_sampling": True, "protocol": {"rounds": number}}
+    config = {"coverage_sampling": True, "protocol": {"rounds": number}}
     sources, lengths, intervals = [], [], []
     # One segment per source and task, plus 20 replay episodes per replay task.
     for source, windows in (
@@ -110,7 +110,7 @@ def main():
         print(json.dumps(data, indent=2))
         return
 
-    print(f"EvoReflex V4.3  |  Round {args.round}  |  Synthetic offline preview")
+    print(f"EvoReflex  |  Round {args.round}  |  Synthetic offline preview")
     print(
         f"Discovery with empty history    {data['discovery_cases']} cases across {data['tasks']} tasks"
     )

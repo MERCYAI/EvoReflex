@@ -158,7 +158,7 @@ def load_route(root, request):
     policy = None if split == "bridge" else request["condition"]["policy"]
     decision = request.get("memory")
     if decision and number == 3:
-        from ..v43.revision import VERSION as revised_version
+        from ..adaptation.revision import VERSION as revised_version
         if split != "report" or decision.get("version") != revised_version:
             raise ValueError("Unexpected R3 memory revision")
         name = "route_next_revised.json"

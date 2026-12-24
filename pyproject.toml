@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evoreflex"
-version = "4.3.0"
+version = "0.0.0"
 description = "Task-level routing and policy consolidation for embodied agents on LIBERO-PRO"
 readme = "README.md"
 license-files = ["third_party/openpi/LICENSE"]

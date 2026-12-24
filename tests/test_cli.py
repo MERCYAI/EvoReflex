@@ -12,12 +12,14 @@ from evoreflex import cli
 def test_round_plan(number, steps, capsys, monkeypatch, tmp_path):
     config = cli.read(cli.EXAMPLE)
     config["protocol"]["rounds"] = number
-    config["v43_train_steps"] = steps
+    config["train_steps"] = steps
     path = tmp_path / "input.json"
     path.write_text(json.dumps(config), encoding="utf8")
     monkeypatch.chdir(tmp_path)
     cli.main(["--config", str(path)])
     plan = json.loads(capsys.readouterr().out)
+    assert "version" not in plan
+    assert plan["training"]["retention_allocation"] == "coverage"
     assert not plan["experiment_started"] and not plan["live_enabled"]
     assert plan["parent_round"] == number - 1
     assert plan["discovery_cases"] == 320
@@ -41,8 +43,8 @@ def test_disabled_by_default(command, tmp_path, capsys):
 def test_reject_mismatched_recipe_or_embedded_secrets():
     config = cli.read(cli.EXAMPLE)
     for bad in [
-        dict(v43_train_steps=5000),
-        dict(v43_sampling=False),
+        dict(train_steps=5000),
+        dict(coverage_sampling=False),
         dict(api_key="example"),
         dict(environment={config["api_key_env"]: "example"}),
         dict(s1_selection="loss"),
@@ -59,8 +61,27 @@ def test_missing_parent_stops_before_writes(tmp_path):
     config = dict(
         cli.read(cli.EXAMPLE),
         live_enabled=True,
-        experiment_root=str(stage / "v43_live"),
+        experiment_root=str(stage / "evoreflex_live"),
     )
     with pytest.raises(ValueError, match="R3 parent"):
         cli.prepare(config, parent)
     assert not stage.exists()
+
+
+def test_archived_config_keeps_original_fields():
+    config = cli.read(cli.EXAMPLE)
+    archived = config.copy()
+    for current, historical in [
+        ("train_steps", "v43_train_steps"),
+        ("retention", "v43_retention"),
+        ("coverage_sampling", "v43_sampling"),
+    ]:
+        archived[historical] = archived.pop(current)
+    before = cli.digest(archived)
+    assert cli.describe(archived, cli.validate_config(archived)) == cli.describe(
+        config, cli.validate_config(config)
+    )
+    assert cli.training_recipe(True, archived) == cli.training_recipe(True, config)
+    assert cli.digest(archived) == before
+    with pytest.raises(ValueError, match="Duplicate configuration"):
+        cli.validate_config(dict(archived, train_steps=5000))

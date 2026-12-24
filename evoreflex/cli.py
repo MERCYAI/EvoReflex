@@ -1,4 +1,4 @@
-"""Inspect a V4.3 plan offline or continue a verified LIBERO-PRO release on Linux."""
+"""Inspect an EvoReflex plan offline or continue a verified LIBERO-PRO release on Linux."""
 
 import argparse
 from dataclasses import asdict
@@ -16,11 +16,17 @@ from .evolve.v42.budget import limit_for
 from .evolve.v42.resources import capacity
 from .evolve.v42.runtime import runtime_settings
 from .evolve.v42.selection800 import RULE
-from .evolve.v43 import inheritance
-from .evolve.v43.sampling import BATCH, INTERVAL, ROUND_STEPS, feedback
+from .evolve.adaptation import inheritance, setting
+from .evolve.adaptation.sampling import (
+    ALLOCATION,
+    BATCH,
+    INTERVAL,
+    ROUND_STEPS,
+    feedback,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
-EXAMPLE = ROOT / "configs/v43.example.json"
+EXAMPLE = ROOT / "configs/experiment.example.json"
 
 
 def validate_config(config):
@@ -31,29 +37,30 @@ def validate_config(config):
     runtime_settings(protocol, config)
     capacity(config, protocol)
     limit_for(config)
-    reference = read(ROOT / "configs/v43_collection.json")
+    reference = read(ROOT / "configs/collection.json")
     if (
         protocol.rounds not in ROUND_STEPS
-        or config.get("v43_sampling") is not True
-        or config.get("v43_study")
+        or setting(config, "coverage_sampling") is not True
+        or setting(config, "coverage_study")
         or config.get("s1_selection") != RULE
         or protocol.parallel
         or any(getattr(protocol, k) != v for k, v in reference["protocol"].items())
     ):
         raise ValueError(
-            "Expected a V4.3 round 4 or 5 with fixed800 replay and serial S1 selection"
+            "Expected round 4 or 5 with fixed800 replay and serial S1 selection"
         )
     if asdict(HGI.parse(config)) != reference["hgi"]:
         raise ValueError("Handoff probe settings differ from the collection profile")
-    feedback(config.get("v43_retention", []), protocol.rounds)
+    feedback(setting(config, "retention", []), protocol.rounds)
     recipe = training_recipe(True, config)
     if (
         any(recipe.get(k) != v for k, v in reference["data"].items())
+        or recipe["retention_allocation"] != ALLOCATION
         or recipe["steps"] != ROUND_STEPS[protocol.rounds]
         or recipe["batch_size"] != BATCH
         or recipe["save_interval"] != INTERVAL
     ):
-        raise ValueError("Training recipe differs from V4.3")
+        raise ValueError("Training recipe differs from the collection profile")
     # No embedded credentials; environment values can configure renderer/thread limits only.
     forbidden = {"password", "api_key", "token", "secret", "authorization"}
 
@@ -92,15 +99,14 @@ def validate_config(config):
 def describe(config, protocol):
     recipe = training_recipe(True, config)
     return dict(
-        version="4.3",
         experiment_started=False,
         round=protocol.rounds,
         parent_round=protocol.rounds - 1,
         tasks=len(TASKS),
         discovery_cases=protocol.first_discovery,
-        training=recipe,
+        training=dict(recipe, retention_allocation="coverage"),
         window_draws=recipe["steps"] * recipe["batch_size"],
-        replay_bonus_pp=feedback(config.get("v43_retention", []), protocol.rounds),
+        replay_bonus_pp=feedback(setting(config, "retention", []), protocol.rounds),
         max_hgi_continuations=HGI.parse(config).budget,
         resources=capacity(config, protocol),
         selection=config["s1_selection"],

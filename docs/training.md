@@ -1,9 +1,9 @@
 # S1 consolidation with OpenPI
 
 The round engine calls [`scripts/train_v3.py`](../scripts/train_v3.py) after it
-freezes the training request and completes any handoff probes. V4.3 uses the
-`evoreflex_v4_2` protocol schema, `fixed800` replay and the `v43_coverage_v1`
-sampler. Keep the parent rounds and their replay plans in the experiment tree.
+freezes the training request and completes any handoff probes. EvoReflex uses
+`fixed800` replay and coverage-aware window sampling. Keep the parent
+rounds and their replay plans in the experiment tree.
 
 ## Environment
 
@@ -50,7 +50,7 @@ print(get_config("pi05_libero").name)'
 The policy uses a frozen vision encoder and LoRA ranks of 256 for the VLM and
 512 for the action expert. It predicts 10 actions per window. The trainer
 estimates the diagonal Fisher on 50 batches and uses an EWC coefficient of
-50,000. V4.3 compacts the two camera views for training. With HGI enabled,
+50,000. The trainer compacts the two camera views for training. With HGI enabled,
 episodes executed entirely by Code receive a 0.5 imitation multiplier.
 
 | Round | Updates | Training window draws | Final checkpoint directory |

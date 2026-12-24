@@ -3,14 +3,14 @@ import pytest
 
 from evoreflex.evolve.v3.contracts import digest
 from evoreflex.evolve.v4.hgi import loss_weights
-from evoreflex.evolve.v43.imitation import code_weight, all_code
+from evoreflex.evolve.adaptation.imitation import code_weight, all_code
 
 
 def test_live_scope():
-    cfg = dict(v43_sampling=True)
+    cfg = dict(coverage_sampling=True)
     assert [code_weight(cfg, i) for i in (3, 4, 5)] == [1.0, 0.5, 0.5]
     assert code_weight({}, 4) == 1.0
-    assert code_weight(dict(cfg, v43_study=True), 4) == 1.0
+    assert code_weight(dict(cfg, coverage_study=True), 4) == 1.0
 
 
 def trajectory(path, mask, start=0, executor="code", autonomous=False):

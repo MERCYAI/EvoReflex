@@ -132,7 +132,7 @@ def frame_plan(lengths, sources, draws, *, seed, fractions, cap=None, phases, in
         raise ValueError("Need at least one replay and one new source")
     epoch_info = {}
     if coverage is not None:
-        from ..v43.sampling import schedule
+        from ..adaptation.sampling import schedule
         if not (uniform and balanced and retention and chunk == 10):
             raise ValueError("Coverage requires the fixed 10-action layout")
         indices, quotas, gap, epoch_info = schedule(meta, lengths, intervals, coverage, draws, seed)

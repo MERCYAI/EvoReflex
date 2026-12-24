@@ -186,7 +186,7 @@ def train_step(
         actions: _model.Actions,
     ):
         if compact:
-            from evoreflex.evolve.v43.fast_views import loss as compact_loss
+            from evoreflex.evolve.adaptation.fast_views import loss as compact_loss
 
             chunked_loss = compact_loss(model, rng, observation, actions, "compact")
         else:
@@ -433,7 +433,7 @@ def main(
             offset=start_step * config.batch_size,
         )
         if compact:
-            from evoreflex.evolve.v43.fast_views import prepare
+            from evoreflex.evolve.adaptation.fast_views import prepare
 
             prepare(data_loader, "compact")
         data_iter = iter(data_loader)

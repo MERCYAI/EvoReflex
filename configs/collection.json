@@ -30,6 +30,6 @@
     "replay_tasks": 40,
     "replay_episodes": 800,
     "replay_per_task": 20,
-    "retention_allocation": "v43_coverage_v1"
+    "compact_pi05": true
   }
 }

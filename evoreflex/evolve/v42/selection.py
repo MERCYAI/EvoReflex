@@ -13,7 +13,7 @@ STEPS = (1000, 2000, 3000, 4000, 5000)
 
 def checkpoint_steps(receipt):
     """Bind the candidate grid to the scheduled round, not to files present on disk."""
-    from evoreflex.evolve.v43.sampling import ALLOCATION, INTERVAL, round_steps
+    from evoreflex.evolve.adaptation.sampling import ALLOCATION, INTERVAL, round_steps
     recipe = receipt.get("recipe", {})
     steps = STEPS
     if recipe.get("retention_allocation") == ALLOCATION:

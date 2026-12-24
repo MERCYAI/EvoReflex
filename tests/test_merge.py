@@ -1,4 +1,4 @@
-"""Merge output format and per-candidate evidence for the V4.3 deployment."""
+"""Merge output format and per-candidate evidence for the deployment."""
 
 from types import SimpleNamespace
 

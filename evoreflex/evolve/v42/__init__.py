@@ -101,9 +101,12 @@ def guard_live(config, output):
     if (
         not raw.is_absolute()
         or root.parent == root
-        or not any(tag in root.name.lower().replace(".", "") for tag in ("v42", "v43"))
+        or (
+            root.name != "evoreflex_live"
+            and not any(tag in root.name.lower().replace(".", "") for tag in ("v42", "v43"))
+        )
     ):
-        raise ValueError("Choose a dedicated absolute v43 root")
+        raise ValueError("Choose a dedicated absolute evoreflex_live root")
     for path, sub in [
         (output, "run"),
         (config["dataset_root"], "datasets"),

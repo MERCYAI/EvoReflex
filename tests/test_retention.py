@@ -1,7 +1,7 @@
 import json
 import pytest
-from scripts.v43_retention import compare
-from evoreflex.evolve.v43.sampling import feedback
+from scripts.retention import compare
+from evoreflex.evolve.adaptation.sampling import feedback
 
 
 def test_independent_pairs(tmp_path):

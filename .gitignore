@@ -26,8 +26,8 @@ Thumbs.db
 secrets/
 configs/*
 !configs/__init__.py
-!configs/v43.example.json
-!configs/v43_collection.json
+!configs/experiment.example.json
+!configs/collection.json
 !configs/harness_c0.yaml
 
 # Local experiments and generated artifacts
@@ -40,7 +40,7 @@ configs/*
 /runs/
 /checkpoints/
 /round_*/
-/v43_live/
+/*_live/
 /seed/
 live.json
 M_prior.json

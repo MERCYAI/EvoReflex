@@ -48,7 +48,7 @@
   "initial_policy_config": "evoreflex_v3",
   "initial_harness": "/path/to/parent/harness.yaml",
   "replay_root": "/path/to/libero_replay_2000",
-  "dataset_root": "/path/to/round_4/v43_live/datasets",
+  "dataset_root": "/path/to/round_4/evoreflex_live/datasets",
   "api_key_env": "ASTRA_API_KEY",
   "api_base_env": "ASTRA_BASE_URL",
   "runtime_max_tokens": 4096,
@@ -118,11 +118,11 @@
     }
   ],
   "replay_catalog": "/path/to/libero_replay_2000/meta/replay_sources.jsonl",
-  "experiment_root": "/path/to/round_4/v43_live",
+  "experiment_root": "/path/to/round_4/evoreflex_live",
   "live_enabled": false,
   "s1_selection": "mae_and_loss_then_standalone800",
-  "v43_sampling": true,
-  "v43_train_steps": 7000,
-  "v43_retention": [],
+  "coverage_sampling": true,
+  "train_steps": 7000,
+  "retention": [],
   "training_allocator": "platform"
 }

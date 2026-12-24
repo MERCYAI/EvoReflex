@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .contracts import digest, file_hash, freeze
+from ..adaptation import setting
 
 RECIPE = dict(steps=3000, batch_size=16, vlm_lora_rank=256, expert_lora_rank=512,
               freeze_vision=True, trainable="lora_only", ewc_lambda=5e4, fisher_batches=50,
@@ -26,10 +27,10 @@ V41_BATCH_SIZE = 32
 
 def v41_steps(replay_mode, config=None):
     """Keep the original 3k budget for explicitly selected historical controls."""
-    if config and config.get("v43_sampling") and replay_mode == "fixed800":
-        from ..v43.sampling import round_steps
+    if config and setting(config, "coverage_sampling") and replay_mode == "fixed800":
+        from ..adaptation.sampling import round_steps
         steps = round_steps(config["protocol"]["rounds"])
-        if config.get("v43_train_steps", steps) != steps:
+        if setting(config, "train_steps", steps) != steps:
             raise ValueError("Frozen S1 step budget differs from the round")
         return steps
     return 5000 if replay_mode == "fixed800" else V4_RECIPE["steps"]
@@ -54,8 +55,8 @@ def training_recipe(v4, config=None):
     if v4 and upgrade.enabled(config):
         recipe=dict(recipe,supervision=upgrade.RULE,include_own_successes=True,
                     retention_allocation=upgrade.ALLOCATION)
-        if config.get("v43_sampling"):
-            from ..v43.sampling import ALLOCATION
+        if setting(config, "coverage_sampling"):
+            from ..adaptation.sampling import ALLOCATION
             recipe.update(retention_allocation=ALLOCATION, compact_pi05=True)
     hgi = HGI.parse(config or {})
     if not hgi.enabled:
@@ -185,7 +186,7 @@ def select_examples(events, *, repair_links=(), v4=False, config=None):
             if pool == "discovery" and audit["corrected"]:
                 pool = "correction"
         else:
-            raise ValueError("EvoReflex 4.3 requires verified supervision")
+            raise ValueError("EvoReflex requires verified supervision")
         if link and not any(s["start"] < a["end"] and a["start"] < s["end"]
                             for a in supported for s in segments):
             excluded["credited_action_not_sampled"] += 1
@@ -262,8 +263,8 @@ def select_examples(events, *, repair_links=(), v4=False, config=None):
                     first.setdefault(row["case"][2], row["event_id"])
                 pool.sort(key=lambda row: row["event_id"] != first[row["case"][2]])
         ranked = [pool[i] for i in range(max(map(len, pools))) for pool in pools if i < len(pool)]
-        if v41 and config.get("v43_sampling") and not config.get("v43_study"):
-            from ..v43.integration import retain
+        if v41 and setting(config, "coverage_sampling") and not setting(config, "coverage_study"):
+            from ..adaptation.integration import retain
             selected.extend(retain(ranked, config["protocol"]["rounds"], RECIPE["per_task_cap"]))
         else:
             selected.extend(ranked[:RECIPE["per_task_cap"]])
@@ -343,8 +344,8 @@ def verify_training(receipt, *, v4=False, config=None):
                 plan = receipt["frame_draws"][key]
                 allocation = plan.get("source_allocation")
                 retention = recipe.get("supervision")==upgrade.RULE and key=="train"
-                if retention and config.get("v43_sampling"):
-                    from ..v43.integration import verify
+                if retention and setting(config, "coverage_sampling"):
+                    from ..adaptation.integration import verify
                     verify(plan, config)
                     continue
                 if retention != (allocation==upgrade.ALLOCATION):

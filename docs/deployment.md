@@ -1,4 +1,4 @@
-# Continuing a V4.3 round
+# Continuing an EvoReflex round
 
 The live entry point continues one completed release on Linux. The
 [offline example](../README.md#try-it-offline) works from a clean checkout.
@@ -22,7 +22,7 @@ archive, including episode arrays and historical Harness files. A policy
 checkpoint alone cannot reconstruct this history.
 
 The round 3 prior can be reconstructed from complete matched records with
-[`revision.build`](../evoreflex/evolve/v43/revision.py). Its inputs are the
+[`revision.build`](../evoreflex/evolve/adaptation/revision.py). Its inputs are the
 round directory, the hybrid report directory, the paired S1 report directory
 and the deployment receipt. Keep these retrospective decisions distinct from
 the original report when comparing releases.
@@ -34,21 +34,21 @@ the original report when comparing releases.
    for your LIBERO-PRO checkout and the matching OpenPI client into this
    environment. Prepare a separate [OpenPI environment](training.md) for
    serving and training.
-2. Copy [`configs/v43.example.json`](../configs/v43.example.json) outside the
+2. Copy [`configs/experiment.example.json`](../configs/experiment.example.json) outside the
    repository. Replace the placeholder paths, interpreter paths in both
    policy commands and the audited benchmark identity. The preparation step
    resolves the actual initial checkpoint, policy config and Harness from the
    predecessor's release.
 3. Choose a separate directory for each round. For a stage named
-   `$STAGE`, use absolute paths `$STAGE/v43_live` for `experiment_root` and
-   `$STAGE/v43_live/datasets` for `dataset_root`. Store the input config
+   `$STAGE`, use absolute paths `$STAGE/evoreflex_live` for `experiment_root` and
+   `$STAGE/evoreflex_live/datasets` for `dataset_root`. Store the input config
    outside the experiment root. The example assigns GPUs 0 and 1 to training
    and GPUs 2 and 3 to two loopback policy services with 20 collector slots
    each. Verify that the assigned devices and ports are free.
-4. Set `protocol.rounds` to the target round and `v43_train_steps` to its
+4. Set `protocol.rounds` to the target round and `train_steps` to its
    budget. Use 4 and 7000 for the round 3 parent, or 5 and 9000 for the round
-   4 parent. The field `evoreflex_v4_2` identifies the shared wire schema.
-   The `v43_sampling` switch activates the V4.3 training and memory path.
+   4 parent. Keep `coverage_sampling` enabled to use the coverage sampler
+   and inherited task memory.
 5. Supply `ASTRA_API_KEY` and `ASTRA_BASE_URL` through the process environment.
    The model names are deployment identifiers. Check availability and review
    the [local budget assumptions](../evoreflex/evolve/v42/budget.py) before
@@ -81,7 +81,7 @@ python -m evoreflex run --config "$STAGE/live.json"
 python -m evoreflex report --config "$STAGE/live.json"
 ```
 
-The run writes to `$STAGE/v43_live/run`. Inspect the target round's
+The run writes to `$STAGE/evoreflex_live/run`. Inspect the target round's
 `release.json` and `complete.json` before reporting. The report command
 requires a completed round. See the [evaluation protocol](protocol.md#evaluation)
 for the interpretation of the two arms.
@@ -93,10 +93,10 @@ on exactly matched, independently held-out cases from original LIBERO. The
 inputs can be JSONL files or directories containing `episodes.jsonl`.
 
 ```bash
-python -m scripts.v43_retention --round 3 --independent \
+python -m scripts.retention --round 3 --independent \
   --reference "$REFERENCE" --current "$CURRENT" --output "$STAGE/retention-r3.json"
 ```
 
-Include the resulting JSON objects in the input config's `v43_retention`
+Include the resulting JSON objects in the input config's `retention`
 array in ascending round order before preparation. Leave the array empty if
 there are no eligible measurements.

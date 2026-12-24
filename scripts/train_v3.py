@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from evoreflex.evolve.adaptation import setting
 from evoreflex.evolve.v3.contracts import digest, file_hash, freeze, read
 from evoreflex.evolve.v3.training import freeze_dataset, training_recipe
 
@@ -98,20 +99,20 @@ def validate_request(request, directory):
     protocol = config["protocol"]
     if protocol.get("schema") != "evoreflex_v4_2" or protocol.get("replay_mode", "fixed800") != "fixed800":
         raise ValueError("Expected the EvoReflex fixed800 protocol")
-    if config.get("v43_sampling"):
-        from evoreflex.evolve.v43.sampling import policy
+    if setting(config, "coverage_sampling"):
+        from evoreflex.evolve.adaptation.sampling import policy
 
         settings = policy(config, request["round"])
         if (
             not settings
-            or config.get("v43_study")
+            or setting(config, "coverage_study")
             or request["round"] != protocol["rounds"]
             or not directory.resolve().is_relative_to(Path(config["experiment_root"]).resolve())
         ):
-            raise ValueError("Expected a live V4.3 round inside its experiment directory")
+            raise ValueError("Expected a live round inside its experiment directory")
     recipe = training_recipe(True, config)
-    if config.get("v43_sampling") and not recipe.get("compact_pi05"):
-        raise ValueError("The V4.3 coverage sampler requires the upgraded training recipe")
+    if setting(config, "coverage_sampling") and not recipe.get("compact_pi05"):
+        raise ValueError("The coverage sampler requires the upgraded training recipe")
     if request["recipe"] != recipe:
         raise ValueError("Training request recipe differs from frozen protocol")
     return recipe
@@ -165,8 +166,8 @@ def prepare_dataset(request, directory, recipe):
     while (dataset_root / repo_id).exists() and not (dataset_root / repo_id / "v3_ready.json").exists():
         attempt += 1
         repo_id = f"{stem}_build{attempt}"
-    if config.get("v43_sampling"):
-        from evoreflex.evolve.v43.parallel_dataset import build
+    if setting(config, "coverage_sampling"):
+        from evoreflex.evolve.adaptation.parallel_dataset import build
 
         build(manifest, audit, repo_id, dataset_root / repo_id)
     else:
@@ -261,8 +262,8 @@ def build_schedule(request, directory, recipe, training_config, manifest, replay
         sampling_options = dict(options, balanced=True) if key == "train" and balanced_training else options
         if key == "train" and recipe.get("retention_allocation"):
             sampling_options = dict(options, balanced=True, retention=True)
-            if config.get("v43_sampling"):
-                from evoreflex.evolve.v43.integration import options as coverage_options
+            if setting(config, "coverage_sampling"):
+                from evoreflex.evolve.adaptation.integration import options as coverage_options
 
                 sampling_options.update(coverage_options(manifest["selected"], replay, request))
         plans[key], distribution[key] = frame_plan(
@@ -277,14 +278,14 @@ def build_schedule(request, directory, recipe, training_config, manifest, replay
         )
     if audit["demand"] is not None and distribution["train"]["draws"]["replay"] != audit["demand"]:
         raise ValueError("Training draw schedule disagrees with frozen plan")
-    if config.get("v43_sampling"):
-        from evoreflex.evolve.v43.integration import verify
+    if setting(config, "coverage_sampling"):
+        from evoreflex.evolve.adaptation.integration import verify
 
         verify(distribution["train"], config)
     hgi, audit_hgi = None, {}
     if hgi_config.enabled:
         from evoreflex.evolve.v4.autonomy import load_labels
-        from evoreflex.evolve.v43.imitation import code_weight
+        from evoreflex.evolve.adaptation.imitation import code_weight
 
         weights, weight_info = loss_weights(
             manifest["selected"],

@@ -1,5 +1,6 @@
 """Attach coverage metadata to the frozen layout without changing action masks."""
 
+from . import setting
 from .sampling import ALLOCATION, BATCH, BLOCK, budget, policy, round_steps
 
 
@@ -7,7 +8,7 @@ def options(selected, replay, request):
     cfg = request["config"]
     settings = policy(cfg, request["round"])
     if not settings:
-        if cfg.get("v43_sampling"):
+        if setting(cfg, "coverage_sampling"):
             raise ValueError(
                 "Coverage is enabled only from round four or in the isolated comparison"
             )
@@ -34,7 +35,10 @@ def verify(plan, config):
     info = plan["settings"]
     if info != policy(config, info["round"]):
         raise ValueError("Incompatible round or forgetting evidence")
-    if config.get("v43_sampling") and info["round"] != config["protocol"]["rounds"]:
+    if (
+        setting(config, "coverage_sampling")
+        and info["round"] != config["protocol"]["rounds"]
+    ):
         raise ValueError("Coverage must match the configured live round")
     n = sum(plan["source_starts"].values()) - plan["source_starts"]["replay"]
     total = round_steps(info["round"]) * BATCH
@@ -64,7 +68,7 @@ def verify(plan, config):
         or blocks[0]["trajectories"] != plan["trajectories"]
         or any(not 0 <= b["draws"] <= BLOCK for b in blocks)
     ):
-        raise ValueError("Invalid V4.3 schedule receipt")
+        raise ValueError("Invalid coverage schedule receipt")
 
 
 def retain(ranked, latest, cap):

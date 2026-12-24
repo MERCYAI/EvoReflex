@@ -7,6 +7,7 @@ orthogonal to the sampler. IDs below are valid 10-action start offsets.
 from collections import Counter, defaultdict
 import random
 from ..v3.contracts import digest
+from . import setting
 
 ALLOCATION = "v43_coverage_v1"
 SOURCES = ("discovery", "correction", "development")
@@ -59,12 +60,12 @@ def policy(config, number):
     """Do not activate on earlier live rounds. An explicit R3 S1-only study is separate."""
     if type(number) is not int or number < 1:
         raise ValueError("Invalid sampling round")
-    study = config.get("v43_study") is True
+    study = setting(config, "coverage_study") is True
     if number < 4 and not (number == 3 and study):
         return None
     if study and number != 3:
         raise ValueError("Invalid isolated comparison")
-    history = config.get("v43_retention", [])
+    history = setting(config, "retention", [])
     return dict(
         round=number,
         replay_bonus_pp=feedback(history, number),

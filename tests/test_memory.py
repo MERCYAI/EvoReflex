@@ -9,7 +9,7 @@ from evoreflex.evolve.v3.backend import LiveBackend
 from evoreflex.evolve.v3.contracts import TASKS, condition, digest, freeze
 from evoreflex.evolve.v3.engine import Engine
 from evoreflex.evolve.v42.release import report_cases, report_plan
-from evoreflex.evolve.v43 import memory as m, inheritance as inherit
+from evoreflex.evolve.adaptation import memory as m, inheritance as inherit
 from evoreflex.harness.runner import EpisodeRunner, RunConfig
 from evoreflex.logs.schema import EpisodeWriter
 
@@ -202,7 +202,7 @@ def test_system_and_s1_selection_are_separate(tmp_path, monkeypatch):
     e.root, e.runtime, e.experiment, e.v4 = tmp_path, "r", "test", True
     e.protocol = NS(seed=7, r2_upgrade=True, max_concurrency=5, episode_attempts=1)
     e.backend = NS(
-        config={"v43_sampling": True, "experiment_root": str(tmp_path / "active")}
+        config={"coverage_sampling": True, "experiment_root": str(tmp_path / "active")}
     )
     freeze(tmp_path / "M_prior.json", prior())
     freeze(tmp_path / "round_3/release.json", dict(round=3, policy="p", harness="h"))
@@ -315,7 +315,7 @@ def test_exclusive_worker_arguments(tmp_path, monkeypatch):
 
 
 def test_r3_ties_and_diagnostic_only():
-    from evoreflex.evolve.v43.revision import decide
+    from evoreflex.evolve.adaptation.revision import decide
 
     assert decide(8, 8, 3, "s2_first")[0] == m.ONLY
     assert decide(10, 9, 9, m.HYBRID)[0] == m.FIRST

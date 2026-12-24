@@ -1,13 +1,19 @@
-"""Action imitation scaling in the V4.3 live S1 rounds."""
+"""Action imitation scaling in live S1 rounds."""
 
 from __future__ import annotations
+
+from . import setting
 
 PURE_CODE_WEIGHT = 0.5
 PURE_CODE_SCOPE = "whole_episode_code_mask"
 
 
 def code_weight(config, number):
-    if config.get("v43_sampling") and not config.get("v43_study") and number >= 4:
+    if (
+        setting(config, "coverage_sampling")
+        and not setting(config, "coverage_study")
+        and number >= 4
+    ):
         return PURE_CODE_WEIGHT
     return 1.0
 

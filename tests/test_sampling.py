@@ -1,7 +1,7 @@
 from collections import Counter
 import pytest
-from evoreflex.evolve.v43.sampling import policy, feedback, budget
-from evoreflex.evolve.v43.integration import verify, retain
+from evoreflex.evolve.adaptation.sampling import ALLOCATION, policy, feedback, budget
+from evoreflex.evolve.adaptation.integration import verify, retain
 from evoreflex.evolve.v4.schedule import frame_plan
 from evoreflex.evolve.v42.continuation import required, index, validate
 from evoreflex.evolve.v3.contracts import digest, freeze
@@ -64,7 +64,9 @@ def test_retention_selection():
 )
 @pytest.mark.parametrize("number,draws", [(3, 160000), (4, 224000), (5, 288000)])
 def test_schedule(lengths, number, draws):
-    cfg = dict(v43_sampling=True, v43_study=number == 3, protocol={"rounds": number})
+    cfg = dict(
+        coverage_sampling=True, coverage_study=number == 3, protocol={"rounds": number}
+    )
     src = ["discovery", "discovery", "correction", "development", "replay"]
     intervals = [
         dict(
@@ -193,11 +195,11 @@ def test_parent_continuation(tmp_path, last):
 def test_round_limits(number, total, low, high, penalty):
     from evoreflex.evolve.v3.training import v41_steps
 
-    cfg = dict(v43_sampling=True, protocol=dict(rounds=number))
+    cfg = dict(coverage_sampling=True, protocol=dict(rounds=number))
     assert v41_steps("fixed800", cfg) * 32 == total
-    assert v41_steps("fixed800", dict(cfg, v43_sampling=False)) == 5000
+    assert v41_steps("fixed800", dict(cfg, coverage_sampling=False)) == 5000
     with pytest.raises(ValueError):
-        v41_steps("fixed800", dict(cfg, v43_train_steps=5000))
+        v41_steps("fixed800", dict(cfg, train_steps=5000))
     assert budget(1000, 0, 0, draws=total) == low
     assert budget(80000, 10000, 0, draws=total) == 90000
     assert budget(total, 0, 0, draws=total) == high
@@ -212,7 +214,7 @@ def test_collection_profile(number, steps):
     from evoreflex.evolve.v3.training import training_recipe
     from evoreflex.evolve.v42 import Protocol
 
-    profile = read(Path(__file__).resolve().parents[1] / "configs/v43_collection.json")
+    profile = read(Path(__file__).resolve().parents[1] / "configs/collection.json")
     fields = dict(profile["protocol"], rounds=number)
     proto = Protocol(**fields)
     plan = build_plan(number, proto, [])
@@ -226,7 +228,8 @@ def test_collection_profile(number, steps):
             for reason in ("coverage", "difficulty")
             for mode in ("s1_first", "hybrid")
         )
-    cfg = dict(protocol=fields, hgi=profile["hgi"], v43_sampling=True)
+    cfg = dict(protocol=fields, hgi=profile["hgi"], coverage_sampling=True)
     recipe = training_recipe(True, cfg)
     assert all(recipe[k] == v for k, v in profile["data"].items())
+    assert recipe["retention_allocation"] == ALLOCATION
     assert recipe["steps"] == steps and recipe["replay_episodes"] == 800

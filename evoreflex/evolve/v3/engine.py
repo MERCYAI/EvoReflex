@@ -111,7 +111,7 @@ class Engine:
         if name == "r3/report_hybrid_m":
             raise ValueError("The retrospective R3 diagnostic is read-only")
         if split == "report" and mode == "hybrid" and route == "code_policy" and round_number >= 4:
-            from ..v43 import memory
+            from ..adaptation import memory
             if memory.enabled(self, round_number):
                 memory_profile = memory.report_profile(self, round_number, policy, harness)
         def one(case):

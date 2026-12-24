@@ -56,7 +56,7 @@ def collect(folder):
 
 
 def compare(reference, current, number):
-    """Produce one V4.3 retention record for a completed round."""
+    """Produce one retention record for a completed round."""
     ref, base = collect(reference)
     pol, results = collect(current)
     if ref == pol or base.keys() != results.keys():

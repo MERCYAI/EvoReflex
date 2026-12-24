@@ -470,7 +470,7 @@ class LiveBackend:
             if len(recorded)!=1 or recorded[0]["profile_id"]!=route["profile_id"]:
                 raise InfrastructureError("Missing or changed adaptive routing receipt")
         if "memory" in request:
-            from ..v43.memory import audit_episode
+            from ..adaptation.memory import audit_episode
             audit_episode(request, row, trace)
         freeze(attempt / "outcome.json", dict(request=request, row=row))
         return row

@@ -1,28 +1,16 @@
 # EvoReflex
 
-**V4.3 · Learning when a robot can act on its own**
+**Learning when a robot can act on its own**
 
-EvoReflex combines a fast vision-language-action policy (**S1**, π₀.₅) with a
-vision-language agent (**S2**) that can inspect observations, call robot skills
-and hand control back to the policy. Each round updates the policy, the skill
-and prompt configuration called the **Harness**, and a per-task memory **M**
-that decides how the next episode starts.
+EvoReflex pairs a fast vision-language-action policy (**S1**, π₀.₅) with a
+vision-language agent (**S2**) that can inspect the scene, use robot skills
+and return control to S1. Each round updates the policy and the **Harness**
+that defines S2's skills and prompts. Task memory **M** learns when to start
+with S1 alone, offer recovery support or use the hybrid controller.
 
-[Offline example](#try-it-offline) · [Protocol](docs/protocol.md) · [Training](docs/training.md) · [Live deployment](docs/deployment.md)
+[Framework (PDF)](docs/assets/framework.pdf) · [Offline example](#try-it-offline) · [Protocol](docs/protocol.md) · [Training](docs/training.md) · [Live deployment](docs/deployment.md)
 
-```mermaid
-flowchart LR
-    A["Balanced discovery<br/>80 tasks × 4 starts"] --> B["Verified trajectories"]
-    A --> C["Failures and corrections"]
-    B --> D["S1 training<br/>+ LIBERO replay"]
-    C --> E["Harness updates<br/>+ paired retests"]
-    A --> F["Task memory M"]
-    G["Previous task routes"] --> F
-    D --> H["Release"]
-    E --> H
-    F --> H
-    H --> I["Standalone and hybrid reports"]
-```
+[![EvoReflex recovery and learning. S2 helps S1 grasp a bowl. Balanced discovery informs policy training, Harness updates and task routing.](docs/assets/framework.png)](docs/assets/framework.pdf)
 
 ## Try it offline
 
@@ -56,9 +44,9 @@ describes the required artifacts and separates preparation, training and reporti
 
 | Component | Decision | Implementation |
 | --- | --- | --- |
-| S1 policy | Which verified action windows to imitate and how much original LIBERO data to replay | [Coverage sampler](evoreflex/evolve/v43/sampling.py) · [Training loop](ops/openpi_train_v3.py) |
+| S1 policy | Which verified action windows to imitate and how much original LIBERO data to replay | [Coverage sampler](evoreflex/evolve/adaptation/sampling.py) · [Training loop](ops/openpi_train_v3.py) |
 | Harness | Which proposed corrections survive paired retests and integration checks | [Proposal review](evoreflex/evolve/v42/review.py) · [Release](evoreflex/evolve/v42/release.py) |
-| Task memory | Whether to start with S1 alone, S1 with recovery available, or the hybrid controller | [Evidence](evoreflex/evolve/v43/memory.py) · [Transitions](evoreflex/evolve/v43/inheritance.py) |
+| Task memory | Whether to start with S1 alone, S1 with recovery available, or the hybrid controller | [Evidence](evoreflex/evolve/adaptation/memory.py) · [Transitions](evoreflex/evolve/adaptation/inheritance.py) |
 
 The reference protocol uses LIBERO-PRO. Each of its 80 task groups combines a
 suite, a perturbation setting and a task ID. Rounds 4 and 5 use the same
@@ -79,7 +67,7 @@ generalization estimates. [See the case and selection rules](docs/protocol.md#ev
 
 - [`evoreflex/harness`](evoreflex/harness) implements the controller, skill interface and handoff checks.
 - [`evoreflex/envs`](evoreflex/envs) and [`evoreflex/logs`](evoreflex/logs) connect observations to episode records.
-- [`evoreflex/evolve/v43`](evoreflex/evolve/v43) implements the V4.3 sampler, imitation weights and inherited task memory. The versioned modules beside it provide the shared engine, replay, supervision and release contracts.
+- [`evoreflex/evolve/adaptation`](evoreflex/evolve/adaptation) implements coverage sampling, imitation weights and task memory.
 - [`configs`](configs) contains the reference collection profile, baseline Harness and an offline-by-default deployment template.
 
 This source release excludes model weights, benchmark data, run histories,

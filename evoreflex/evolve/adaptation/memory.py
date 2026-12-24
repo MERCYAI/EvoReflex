@@ -1,4 +1,4 @@
-"""V4.3 task-level execution memory. Inherit recommendations, updating statistics only from balanced Discovery."""
+"""Task-level execution memory. Inherit recommendations, updating statistics only from balanced Discovery."""
 
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 from ..v3.contracts import TASKS, digest, file_hash, freeze, read, validate_case
 from ..v42.routing import checked_profile, key, profile
 
-from . import inheritance
+from . import inheritance, setting
 
 VERSION = "m_v43_inherited_v2"
 ONLY, FIRST, HYBRID = "s1_only", "s1_first", "hybrid"
@@ -27,8 +27,8 @@ def enabled(engine, number):
     cfg = getattr(getattr(engine, "backend", None), "config", {})
     return (
         number >= 4
-        and bool(cfg.get("v43_sampling"))
-        and not cfg.get("v43_study")
+        and bool(setting(cfg, "coverage_sampling"))
+        and not setting(cfg, "coverage_study")
         and getattr(engine.protocol, "r2_upgrade", False)
     )
 
