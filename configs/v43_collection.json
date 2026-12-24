@@ -1,0 +1,35 @@
+{
+  "protocol": {
+    "seed": 7,
+    "first_discovery": 320,
+    "s1_first_recovery_steps": 400,
+    "r2_upgrade": true,
+    "replay_mode": "fixed800",
+    "variant": "F",
+    "schema": "evoreflex_v4_2",
+    "local_recovery": false,
+    "perception_mode": "shadow",
+    "max_group_tasks": 3
+  },
+  "hgi": {
+    "alpha": 4,
+    "autonomy_weight": 0.1,
+    "cases": 20,
+    "enabled": true,
+    "head_epochs": 4,
+    "points": 4,
+    "timeout_seconds": 21600,
+    "trials": 3
+  },
+  "data": {
+    "supervision": "verified_prefix_v2",
+    "include_own_successes": true,
+    "per_task_cap": 10,
+    "min_segment_steps": 15,
+    "action_chunk_steps": 10,
+    "replay_tasks": 40,
+    "replay_episodes": 800,
+    "replay_per_task": 20,
+    "retention_allocation": "v43_coverage_v1"
+  }
+}

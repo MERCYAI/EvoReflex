@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evoreflex"
+version = "4.3.0"
+description = "Task-level routing and policy consolidation for embodied agents on LIBERO-PRO"
+readme = "README.md"
+license-files = ["third_party/openpi/LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "PyYAML>=6", "Pillow>=10"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+runtime = ["tyro>=0.8", "openai>=1.70", "websockets>=13", "pyarrow>=15", "tensorboard>=2.16,<3"]
+
+[project.scripts]
+evoreflex = "evoreflex.cli:main"
+
+[project.urls]
+Repository = "https://github.com/MERCYAI/EvoReflex"
+
+[tool.setuptools.packages.find]
+include = ["evoreflex*", "scripts", "ops", "configs", "examples"]
+namespaces = false
+
+[tool.setuptools.package-data]
+configs = ["*.json", "*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,128 @@
+{
+  "protocol": {
+    "rounds": 4,
+    "seed": 7,
+    "max_concurrency": 40,
+    "interaction_budget": 80,
+    "retest_budget": null,
+    "merge_calls": 3,
+    "absorption_probes": 8,
+    "api_attempts": 3,
+    "episode_attempts": 3,
+    "runtime_model": "gpt-6.2-sol",
+    "runtime_effort": "xhigh",
+    "proposer_model": "gpt-6.3-astra",
+    "proposer_effort": "xhigh",
+    "release_mode": "local_v1",
+    "report_baseline": false,
+    "schema": "evoreflex_v4_2",
+    "first_discovery": 320,
+    "parallel": false,
+    "replay_mode": "fixed800",
+    "variant": "F",
+    "max_group_tasks": 3,
+    "perception_mode": "shadow",
+    "local_recovery": false,
+    "s1_first_recovery_steps": 400,
+    "r2_upgrade": true,
+    "harness_schedule": "pipeline_arms",
+    "potential_mode": "tiered_v1"
+  },
+  "hgi": {
+    "alpha": 4,
+    "autonomy_weight": 0.1,
+    "cases": 20,
+    "enabled": true,
+    "head_epochs": 4,
+    "points": 4,
+    "timeout_seconds": 21600,
+    "trials": 3
+  },
+  "python": "/path/to/client/bin/python",
+  "training_python": "/path/to/openpi/.venv/bin/python",
+  "openpi_root": "/path/to/openpi",
+  "libero_root": "/path/to/LIBERO-PRO",
+  "libero_identity": "REPLACE_WITH_AUDITED_LIBERO_PRO_COMMIT_AND_ASSET_HASH",
+  "initial_state_inventory": "/path/to/audited_initial_state_extension.json",
+  "initial_checkpoint": "/path/to/parent/checkpoint",
+  "initial_policy_config": "evoreflex_v3",
+  "initial_harness": "/path/to/parent/harness.yaml",
+  "replay_root": "/path/to/libero_replay_2000",
+  "dataset_root": "/path/to/round_4/v43_live/datasets",
+  "api_key_env": "ASTRA_API_KEY",
+  "api_base_env": "ASTRA_BASE_URL",
+  "runtime_max_tokens": 4096,
+  "proposer_max_tokens": 16384,
+  "agent_context_chars": 220000,
+  "agent_timeout_seconds": 930,
+  "episode_timeout_seconds": 1800,
+  "service_timeout_seconds": 600,
+  "training_timeout_seconds": 43200,
+  "train_gpu": "0,1",
+  "training_preallocate": false,
+  "round_wallet_limit": 300,
+  "collector_ports": [
+    8461,
+    8462
+  ],
+  "collectors_per_port": 20,
+  "environment": {
+    "LIBERO_CONFIG_PATH": "/path/to/audited_libero_config",
+    "MUJOCO_GL": "osmesa",
+    "PYOPENGL_PLATFORM": "osmesa",
+    "OMP_NUM_THREADS": "1",
+    "OPENBLAS_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+    "LP_NUM_THREADS": "2"
+  },
+  "policy_commands": [
+    {
+      "argv": [
+        "/path/to/openpi/.venv/bin/python",
+        "{repo}/scripts/serve_policy.py",
+        "--openpi",
+        "{openpi}",
+        "--checkpoint",
+        "{checkpoint}",
+        "--policy-config",
+        "{policy_config}",
+        "--port",
+        "8461"
+      ],
+      "env": {
+        "CUDA_VISIBLE_DEVICES": "2",
+        "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+        "XLA_PYTHON_CLIENT_MEM_FRACTION": "0.35"
+      }
+    },
+    {
+      "argv": [
+        "/path/to/openpi/.venv/bin/python",
+        "{repo}/scripts/serve_policy.py",
+        "--openpi",
+        "{openpi}",
+        "--checkpoint",
+        "{checkpoint}",
+        "--policy-config",
+        "{policy_config}",
+        "--port",
+        "8462"
+      ],
+      "env": {
+        "CUDA_VISIBLE_DEVICES": "3",
+        "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+        "XLA_PYTHON_CLIENT_MEM_FRACTION": "0.35"
+      }
+    }
+  ],
+  "replay_catalog": "/path/to/libero_replay_2000/meta/replay_sources.jsonl",
+  "experiment_root": "/path/to/round_4/v43_live",
+  "live_enabled": false,
+  "s1_selection": "mae_and_loss_then_standalone800",
+  "v43_sampling": true,
+  "v43_train_steps": 7000,
+  "v43_retention": [],
+  "training_allocator": "platform"
+}
