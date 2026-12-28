@@ -8,9 +8,27 @@ and return control to S1. Each round updates the policy and the **Harness**
 that defines S2's skills and prompts. Task memory **M** learns when to start
 with S1 alone, offer recovery support or use the hybrid controller.
 
-[Framework (PDF)](docs/assets/framework.pdf) · [Offline example](#try-it-offline) · [Protocol](docs/protocol.md) · [Training](docs/training.md) · [Live deployment](docs/deployment.md)
+[Framework (PDF)](docs/assets/framework.pdf) · [Results](#libero-pro-results) · [Offline example](#try-it-offline) · [Protocol](docs/protocol.md) · [Training](docs/training.md) · [Live deployment](docs/deployment.md)
 
 [![EvoReflex recovery and learning. S2 helps S1 grasp a bowl. Balanced discovery informs policy training, Harness updates and task routing.](docs/assets/framework.png)](docs/assets/framework.pdf)
+
+## LIBERO-PRO results
+
+Each score counts successes across 800 development cases covering four
+LIBERO suites and two perturbations. The reference workflow also uses
+these cases to select checkpoints and inform task routing.
+
+| Stage | π₀.₅ alone (S1) | Hybrid (S1 + S2) |
+| --- | ---: | ---: |
+| Initial | 206/800 (25.75%) | 509/800 (63.63%) |
+| Round 1 | 250/800 (31.25%) | 542/800 (67.75%) |
+| Round 2† | 299/800 (37.38%) | 562/800 (70.25%) |
+| Round 3† | 344/800 (43.00%) | 594/800 (74.25%) |
+| **Round 4** | **378/800 (47.25%)** | **596/800 (74.50%)** |
+
+† Both scores in rounds 2 and 3 reflect post hoc selection by setting or task.
+
+[Results by setting and aggregation details](docs/results.md) · [Evaluation protocol](docs/protocol.md#evaluation)
 
 ## Try it offline
 
@@ -47,21 +65,6 @@ describes the required artifacts and separates preparation, training and reporti
 | S1 policy | Which verified action windows to imitate and how much original LIBERO data to replay | [Coverage sampler](evoreflex/evolve/adaptation/sampling.py) · [Training loop](ops/openpi_train_v3.py) |
 | Harness | Which proposed corrections survive paired retests and integration checks | [Proposal review](evoreflex/evolve/v42/review.py) · [Release](evoreflex/evolve/v42/release.py) |
 | Task memory | Whether to start with S1 alone, S1 with recovery available, or the hybrid controller | [Evidence](evoreflex/evolve/adaptation/memory.py) · [Transitions](evoreflex/evolve/adaptation/inheritance.py) |
-
-The reference protocol uses LIBERO-PRO. Each of its 80 task groups combines a
-suite, a perturbation setting and a task ID. Rounds 4 and 5 use the same
-collection design with different training budgets.
-
-| Round | Discovery episodes | Replay demonstrations | Updates | Batch | Window draws |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 4 | 320 | 800 | 7,000 | 32 | 224,000 |
-| 5 | 320 | 800 | 9,000 | 32 | 288,000 |
-
-**Evaluation scope.** The reference workflow uses the 800 report cases for
-checkpoint selection. Its initial task memory also draws on retrospective
-round 3 comparisons. Scores on those same cases should be reported as
-selection-aware results. Use a separate untouched split for independent
-generalization estimates. [See the case and selection rules](docs/protocol.md#evaluation).
 
 ## Source layout
 
