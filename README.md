@@ -14,17 +14,10 @@ with S1 alone, offer recovery support or use the hybrid controller.
 
 ## LIBERO-PRO results
 
-Each score counts successes across 800 development cases covering four
-LIBERO suites and two perturbations. The reference workflow also uses
-these cases to select checkpoints and inform task routing.
+![LIBERO-PRO success rates from the initial policy through round 4. π₀.₅ alone rose from 25.75% to 47.25%, and Hybrid from 63.63% to 74.50%.](docs/assets/libero-pro-results.png)
 
-| Stage | π₀.₅ alone (S1) | Hybrid (S1 + S2) |
-| --- | ---: | ---: |
-| Initial | 206/800 (25.75%) | 509/800 (63.63%) |
-| Round 1 | 250/800 (31.25%) | 542/800 (67.75%) |
-| Round 2† | 299/800 (37.38%) | 562/800 (70.25%) |
-| Round 3† | 344/800 (43.00%) | 594/800 (74.25%) |
-| **Round 4** | **378/800 (47.25%)** | **596/800 (74.50%)** |
+Each point covers 800 development cases across four LIBERO suites and two
+perturbations. These cases also inform checkpoint selection and task routing.
 
 † Both scores in rounds 2 and 3 reflect post hoc selection by setting or task.
 
