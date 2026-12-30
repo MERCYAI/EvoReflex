@@ -1,16 +1,19 @@
 # EvoReflex
 
-**Learning when a robot can act on its own**
+**Recursive self-improvement (RSI) for robot manipulation**
 
-EvoReflex pairs a fast vision-language-action policy (**S1**, π₀.₅) with a
-vision-language agent (**S2**) that can inspect the scene, use robot skills
-and return control to S1. Each round updates the policy and the **Harness**
-that defines S2's skills and prompts. Task memory **M** learns when to start
-with S1 alone, offer recovery support or use the hybrid controller.
+EvoReflex learns when a robot can act on its own. A vision-language-action
+policy (**S1**, π₀.₅) controls the robot. When a grasp fails, a vision-language
+agent (**S2**) can inspect the scene, guide a retry and hand control back to S1.
 
-[Framework (PDF)](docs/assets/framework.pdf) · [Results](#libero-pro-results) · [Offline example](#try-it-offline) · [Protocol](docs/protocol.md) · [Training](docs/training.md) · [Live deployment](docs/deployment.md)
+Each round trains S1 on verified actions and tests changes to the skills and
+prompts in S2's **Harness**. **Task memory** uses past outcomes to decide
+whether S1 should act alone, keep S2 available for recovery or work with S2
+from the start.
 
-[![EvoReflex recovery and learning. S2 helps S1 grasp a bowl. Balanced discovery informs policy training, Harness updates and task routing.](docs/assets/framework.png)](docs/assets/framework.pdf)
+[Results](#libero-pro-results) · [Offline example](#try-it-offline) · [Protocol](docs/protocol.md) · [Training](docs/training.md) · [Live deployment](docs/deployment.md)
+
+![S2 helps S1 grasp a bowl. The next round updates the policy, the Harness and task memory.](docs/assets/framework.png)
 
 ## LIBERO-PRO results
 
