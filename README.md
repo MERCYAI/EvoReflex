@@ -19,12 +19,10 @@ from the start.
 
 ![LIBERO-PRO success rates from the initial policy through round 4. π₀.₅ alone rose from 25.75% to 47.25%, and Hybrid from 63.63% to 74.50%.](docs/assets/libero-pro-results.png)
 
-Each point covers 800 development cases across four LIBERO suites and two
-perturbations. These cases also inform checkpoint selection and task routing.
-
-† Both scores in rounds 2 and 3 reflect post hoc selection by setting or task.
-
-[Results by setting and aggregation details](docs/results.md) · [Evaluation protocol](docs/protocol.md#evaluation)
+Historical development results on 800 cases per point. † marks rounds 2 and
+3, which combine multiple runs. See [scores and aggregation](docs/results.md)
+for the original procedure. The [current protocol](docs/protocol.md#evaluation)
+applies to new runs.
 
 ## Try it offline
 
@@ -59,7 +57,7 @@ describes the required artifacts and separates preparation, training and reporti
 | Component | Decision | Implementation |
 | --- | --- | --- |
 | S1 policy | Which verified action windows to imitate and how much original LIBERO data to replay | [Coverage sampler](evoreflex/evolve/adaptation/sampling.py) · [Training loop](ops/openpi_train_v3.py) |
-| Harness | Which proposed corrections survive paired retests and integration checks | [Proposal review](evoreflex/evolve/v42/review.py) · [Release](evoreflex/evolve/v42/release.py) |
+| Harness | Which corrections pass the original paired checks and integration checks | [Proposal review](evoreflex/evolve/v42/review.py) · [Release](evoreflex/evolve/v42/release.py) |
 | Task memory | Whether to start with S1 alone, S1 with recovery available, or the hybrid controller | [Evidence](evoreflex/evolve/adaptation/memory.py) · [Transitions](evoreflex/evolve/adaptation/inheritance.py) |
 
 ## Source layout

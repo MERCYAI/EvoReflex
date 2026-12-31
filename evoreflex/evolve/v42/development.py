@@ -53,7 +53,6 @@ def make_groups(rows, cases_per_task, cap):
                     signature=signature,
                     original_failures=targets,
                     evidence_refs=ids,
-                    review_candidates=targets + related,
                     representatives=reps,
                     missing_success_control=not successes,
                     omitted_from_prompt=[k for k in cases if k not in reps],
@@ -231,15 +230,8 @@ class Scheduler:
     def screen(self, group, patch, parent, execute, *, probe=None):
         pid = patch["id"]
         cases = group["cases"]
-        targets = group["original_failures"]
-        reps = (
-            group["representatives"]
-            if self.protocol.active("D") and len(cases) > 3
-            and not (self.potential and pid in self.potential.replays)
-            else cases
-        )
-        baseline = parent(reps)
-        audit = dict(selected=reps, history=trigger_history(patch, baseline))
+        baseline = parent(cases)
+        audit = dict(cases=cases, history=trigger_history(patch, baseline))
         freeze(self.directory / "screening" / f"{pid}.plan.json", audit)
         skill = patch["layer"]=="skill" and getattr(self.protocol,"r2_upgrade",False)
         diagnostic=None
@@ -247,8 +239,8 @@ class Scheduler:
             from .skills import probe_spec, probe_result
             spec=probe_spec(patch)
             if spec and not any(blocked(x) for x in baseline):
-                selected=next(x for x in baseline if x["case"]==reps[0])
-                row=probe(reps[0],spec)
+                selected=next(x for x in baseline if x["case"]==cases[0])
+                row=probe(cases[0],spec)
                 diagnostic=probe_result(patch,selected,row)
                 freeze(self.directory/"skill_probes"/f"{pid}.json",diagnostic)
                 self.probes[pid]=row
@@ -259,77 +251,22 @@ class Scheduler:
             freeze(self.directory / "screening" / f"{pid}.json",self.screens[pid])
             self.short[pid]=patch,[]
             return None,[]
-        rows = execute(reps)
-        extra = []
-        informative = False
-        while True:
-            keys = reps + extra
-            old, new = paired(baseline, rows, keys)
-            seen = [
-                (
-                    k,
-                    observation(
-                        pid, old[tuple(k)], new[tuple(k)], layer=patch["layer"]
-                    ),
-                )
-                for k in keys
-            ]
-            unsafe = bool(diagnostic and diagnostic["blocked"]) or any(r["blocked"] or blocked(old[tuple(k)]) for k, r in seen)
-            benefit = any(r["applied"] and (r["progress"] or r["direct"]) for _, r in seen)
-            if unsafe or benefit or len(keys) == len(cases):
-                break
-            informative = any(
-                r["applied"] and not old[tuple(k)]["success"]
-                for k, r in seen
-            )
-            remaining = [k for k in group.get("review_candidates", targets) if k not in keys]
-            if diagnostic or informative or extra or not remaining:
-                break
-            extra = remaining[:1]
-            baseline += parent(extra)
-            rows += execute(extra)
-        rest = [k for k in cases if k not in keys]
-        expand = not rest or (benefit and not unsafe)
-        reason = (
-            "technical_blocked"
-            if unsafe
-            else "complete"
-            if not rest
-            else "expand"
-            if benefit
-            else "no_progress"
-            if informative
-            else "insufficient_evidence"
-        )
+        rows = execute(cases)
+        old, new = paired(baseline, rows, cases)
+        seen = [(k, observation(pid, old[tuple(k)], new[tuple(k)], layer=patch["layer"]))
+                for k in cases]
+        unsafe = any(r["blocked"] for _, r in seen)
         audit.update(
-            extra=extra,
-            result=reason,
-            expanded=expand,
-            remaining=rest,
-            losses=[k for k, r in seen if r["loss"]],
-            costs=totals(rows),
-            events=[r["event_id"] for r in rows],
+            extra=[], result="technical_blocked" if unsafe else "complete",
+            expanded=True, remaining=[], losses=[k for k, r in seen if r["loss"]],
+            costs=totals(rows), events=[r["event_id"] for r in rows],
         )
         if skill:
             from .skills import diagnostics
-            audit["probe"]=diagnostic
-            audit["skill_evaluation"]=diagnostics(patch,baseline,rows,seen,diagnostic)
+            audit["probe"] = diagnostic
+            audit["skill_evaluation"] = diagnostics(patch, baseline, rows, seen, diagnostic)
         self.screens[pid] = dict(audit, patch_hash=patch.get("hash"))
         freeze(self.directory / "screening" / f"{pid}.json", self.screens[pid])
-        if not expand:
-            if unsafe:
-                self.closed.add(group["id"])
-            self.short[pid] = patch, rows
-            return None, rows
-        if rest:
-            rows += execute(rest)
-            baseline += parent(rest)
-        if skill and rest:
-            old,new=paired(baseline,rows,cases)
-            final=[(k,observation(pid,old[tuple(k)],new[tuple(k)],layer="skill")) for k in cases]
-            result=diagnostics(patch,baseline,rows,final,diagnostic)
-            freeze(self.directory/"skill_probes"/f"{pid}.normal.json",result)
-            self.screens[pid]=dict(self.screens[pid],skill_evaluation=result)
         return sorted(baseline, key=lambda r: r["case"]), sorted(
             rows, key=lambda r: r["case"]
         )
@@ -359,9 +296,6 @@ class Scheduler:
                 [r for pid in sorted(self.short) for r in self.short[pid][1]]
             ),
             expanded=totals([r for pid in sorted(outcomes) for r in outcomes[pid]]),
-            skipped_retests=sum(
-                r["review"].get("skipped_executions", 0) for r in records.values()
-            ),
         )
         if getattr(self.protocol,"r2_upgrade",False):
             details["skill_probes"]=totals([self.probes[k] for k in sorted(self.probes)])

@@ -271,7 +271,7 @@ def interaction_risks(patches, records=()):
 
 def interaction_record(a, b, baseline, alone_a, alone_b, joint, keys):
     if len({rows[0]["condition"]["route"] for rows in (baseline, alone_a, alone_b, joint)}) != 1:
-        raise ValueError("Interaction arms need the same execution route; recheck changed Code/Policy handoffs")
+        raise ValueError("Interaction arms need the same execution route")
     old, arows = paired(baseline, alone_a, keys)
     _, brows = paired(baseline, alone_b, keys)
     _, combined = paired(baseline, joint, keys)

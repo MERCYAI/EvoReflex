@@ -15,7 +15,6 @@ def enabled(config):
 class Protocol(V4):
     schema: str = SCHEMA
     report_baseline: bool = False  # Begin with fresh Discovery, keeping all post-training reports.
-    retest_budget: int | None = None  # All eligible paired checks, no round or wave quota.
     first_discovery: int = 320
     replay_mode: str = "fixed800"
     parallel: bool = True
@@ -23,12 +22,6 @@ class Protocol(V4):
     @property
     def v4(self):
         return True
-
-    def validate_retest_budget(self):
-        if self.retest_budget is not None:
-            super().validate_retest_budget()
-            if self.retest_budget != 80:
-                raise ValueError("Use null for all eligible retests or 80 for the historical V4.1 schedule")
 
     def validate(self):
         if (

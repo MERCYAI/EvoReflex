@@ -46,7 +46,7 @@ def overlaps(item, group, route):
 
 
 def summarize(cases):
-    # Never export reserve layouts, episode IDs or outcome sequences to the proposer.
+    # Never export episode IDs or outcome sequences to the proposer.
     rows = [row for c in cases for row in c["observations"]]
     wins = [
         x for x in rows if x["win"] and not x["negative_control"] and not x["blocked"]
@@ -110,8 +110,8 @@ def entry(number, group, patch, record, trial):
     if not cases or sorted(c["original"] for c in cases) != sorted(group["cases"]):
         raise ValueError("Missing original development evidence for " + pid)
     for case in cases:
-        if not case["observations"] or any(
-            x["case"][:3] != case["original"][:3] for x in case["observations"]
+        if len(case["observations"]) != 1 or any(
+            x["case"] != case["original"] for x in case["observations"]
         ):
             raise ValueError("Unexpected development layout")
     stats = summarize(cases)
@@ -131,7 +131,7 @@ def entry(number, group, patch, record, trial):
         policy=record["base_condition"]["policy"],
         parent=record["base_condition"]["harness"],
         progress_events=record["observable_progress_refs"],
-        evidence_file=f"round_{number}/retests/{pid}.json",
+        evidence_file=f"round_{number}/reviews/{pid}.json",
         evidence_hash=digest(trial),
     )
     if tier in ("D-", "E"):
@@ -208,7 +208,7 @@ def build(number, directory, groups, patches, records, previous=(), replays=None
             )
             continue
         item = entry(
-            number, group, p, record, read(directory / "retests" / (pid + ".json"))
+            number, group, p, record, read(directory / "reviews" / (pid + ".json"))
         )
         if item["tier"] == "D+" and pid in replays:
             item["tier"] = "D"
@@ -225,13 +225,13 @@ def split(rows):
 
 
 def snapshot(root, preview=False):
-    """Read a single-round run without writing to it, including pre-change V4.2."""
+    """Read a single-round review snapshot without writing to it."""
     root = Path(root).resolve()
     protocol = read(root / "protocol.json")["protocol"]
     if protocol["schema"] != "evoreflex_v4_2" or protocol["rounds"] != 1:
         raise ValueError("Expected an isolated single V4.2 round")
     folder = root / "round_1"
-    sealed = (folder / "retests/summary.json").is_file()
+    sealed = (folder / "reviews/summary.json").is_file()
     if not sealed and not preview:
         raise ValueError(
             "Review still running, use --preview for a non-importable snapshot"

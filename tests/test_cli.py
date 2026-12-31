@@ -23,6 +23,8 @@ def test_round_plan(number, steps, capsys, monkeypatch, tmp_path):
     assert not plan["experiment_started"] and not plan["live_enabled"]
     assert plan["parent_round"] == number - 1
     assert plan["discovery_cases"] == 320
+    assert plan["evaluation_protocol"] == "single_pass_v1"
+    assert plan["checkpoint_step"] == steps
     assert plan["training"]["replay_episodes"] == 800
     assert plan["window_draws"] == steps * 32
     assert plan["max_hgi_continuations"] == 240

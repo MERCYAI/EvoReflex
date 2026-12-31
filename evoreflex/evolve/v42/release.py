@@ -8,96 +8,50 @@ from ..v3.reporting import snapshot
 from ..v4.metrics import metrics, report
 from ..v41.attribution import bridge_ok
 from ..v41.reporting import elapsed, paired_report, save_yield, seal
-from .integration import bridge_keys, priority
+from .integration import bridge_keys
+from .checkpoint import PROTOCOL
 from ..adaptation import memory
+from ..adaptation.inheritance import ORIGIN
 
 
 def bridge(engine, number, directory, policy, parent, draft, selected, records, used):
     limit = engine.protocol.interaction_budget
-    pending, dropped, checks = list(selected), {}, []
-    current = draft
-    while pending:
-        keys = sorted(set().union(*(bridge_keys(p, records) for p in pending)))
+    dropped, checks = {}, []
+    if selected:
+        keys = sorted(set().union(*(bridge_keys(p, records) for p in selected)))
         if not keys or used + len(keys) > limit:
             raise ValueError("Unreserved V4.2 bridge")
-        step = len(checks)
-        request = dict(
-            parent=parent,
-            draft=current,
-            patches=selected,
-            policy=policy,
-            remaining_K=limit - used,
-        )
+        request = dict(parent=parent, draft=draft, patches=selected,
+                       policy=policy, remaining_K=limit - used)
         warm = engine.journal.operation(
-            f"r{number}/bridge/{step}", request, lambda: engine.backend.bridge(request)
+            f"r{number}/bridge/0", request, lambda: engine.backend.bridge(request)
         )
         if warm.get("simulation_calls") != 0 or warm.get("policy", policy) != policy:
             raise ValueError("Bridge warmup cannot substitute for counted rollouts")
-        check = dict(harness=current, tested=[p["id"] for p in pending], warmup=warm)
+        check = dict(harness=draft, tested=[p["id"] for p in selected], warmup=warm)
         checks.append(check)
+        failure = None
         if warm.get("ok") is not True:
-            dropped.update({p["id"]: "bundle_load_failed" for p in selected})
+            failure = "bundle_load_failed"
+        else:
+            rows = engine.collect(
+                f"r{number}/policy_bridge/0", keys, policy, draft, "bridge", number
+            )
+            used += len(keys)
+            check.update(cases=keys, event_refs=[r["event_id"] for r in rows])
+            if sorted(tuple(r["case"]) for r in rows) != [tuple(k) for k in keys]:
+                raise ValueError("Incomplete bridge evidence")
+            if any(blocked(r) for r in rows):
+                failure = "technical_block"
+            elif any(not bridge_ok(p, [r for r in rows if tuple(r["case"]) in bridge_keys(p, records)])
+                     for p in selected):
+                failure = "unverified_handoff"
+        # Only the complete tested bundle is eligible. A subset would be unverified.
+        if failure:
+            dropped = {p["id"]: failure for p in selected}
             selected = []
-            break
-        rows = engine.collect(
-            f"r{number}/policy_bridge/{step}", keys, policy, current, "bridge", number
-        )
-        used += len(keys)
-        check.update(cases=keys, event_refs=[r["event_id"] for r in rows])
-        failed = []
-        # When a blocked episode is shared, first remove an implicated patch
-        # and reserve a fresh bridge for every survivor sharing its task.
-        for row in rows:
-            if not blocked(row):
-                continue
-            group = [
-                p for p in pending if tuple(row["case"]) in bridge_keys(p, records)
-            ]
-            if any(p in failed for p in group):
-                continue
-            implicated = set(row.get("triggered_patches", []))
-            implicated.update(
-                pid for a in row.get("actions", []) for pid in a["patches"]
-            )
-            candidates = [p for p in group if p["id"] in implicated] or group
-            victim = max(candidates, key=lambda p: priority(p, records))
-            dropped[victim["id"]] = (
-                "technical_block" if len(candidates) == 1 else "ambiguous_block"
-            )
-            failed.append(victim)
-        affected = {tuple(t) for p in failed for t in p["scope"]}
-        for p in pending:
-            if affected.intersection(map(tuple, p["scope"])):
-                continue
-            cases = bridge_keys(p, records)
-            own = [r for r in rows if tuple(r["case"]) in cases]
-            if not bridge_ok(p, own):
-                dropped[p["id"]] = "unverified_handoff"
-                failed.append(p)
-        if not failed:
-            break
 
-        # Patches are individually developed against parent. Removing one restores
-        # its parent's definitions. Rebuild and retest affected scopes only.
-        while failed:
-            selected = [p for p in selected if p not in failed]
-            touched = {tuple(t) for p in failed for t in p["scope"]}
-            pending = [
-                p for p in selected if touched.intersection(map(tuple, p["scope"]))
-            ]
-            required = set().union(*(bridge_keys(p, records) for p in pending))
-            if used + len(required) <= limit:
-                break
-            victim = max(pending, key=lambda p: priority(p, records))
-            dropped[victim["id"]] = "insufficient_recheck_budget"
-            failed = failed + [victim]
-        current = (
-            engine.backend.materialize(parent, selected, directory / "harnesses")
-            if selected
-            else parent
-        )
-
-    keep = current if selected else parent
+    keep = draft if selected else parent
     freeze(
         directory / "policy_bridge.json",
         dict(
@@ -121,6 +75,7 @@ def report_plan(engine, release):
         round=release["round"],
         policy=release["policy"],
         harness=release["harness"],
+        evaluation_protocol=PROTOCOL,
         cases_hash=digest(report_cases(engine.protocol.seed)),
         arms=["standalone", "hybrid"],
         **({"hybrid_start": memory.VERSION if memory.enabled(engine, release["round"]) else "adaptive_v1"}
@@ -147,6 +102,8 @@ def finish(
     links,
     partial,
 ):
+    if training.get("evaluation_protocol") != PROTOCOL:
+        raise ValueError("Expected the final training update")
     new_policy = training["policy"]
     draft, selected, interactions, used = merged
     interaction_cost = used
@@ -195,6 +152,7 @@ def finish(
     ids = [p["id"] for p in retained]
     release = dict(
         round=number,
+        evaluation_protocol=PROTOCOL,
         rule=engine.protocol.release_mode,
         parent_policy=policy,
         policy=new_policy,
@@ -275,13 +233,10 @@ def finish(
         distinct_progress_cases=len({tuple(link["case"]) for link in partial}),
         replay_plan_hash=digest(read(directory / "training/replay_plan.json")),
         grades=dict(Counter(r["review"]["grade"] for r in records.values())),
-        retests=read(directory / "retests/summary.json"),
+        reviews=read(directory / "reviews/summary.json"),
         v42=dict(
             features=engine.protocol.features(),
             screened_out_executions=engine.screened_executions,
-            avoided_next_block_executions=sum(
-                r["review"].get("skipped_executions", 0) for r in records.values()
-            ),
         ),
     )
     if engine.protocol.active("C"):
@@ -297,18 +252,12 @@ def finish(
     summary["executions"] = (
         len(discovery)
         + summary["development_executions"]
-        + summary["retests"]["executions"]
         + summary["control_executions"]
         + summary["v42"].get("skill_probes",{}).get("episodes",0)
         + used
     )
-    if "s1_selection800" in training:
-        choice = training["s1_selection800"]
-        if (choice["policy"] != new_policy or choice["selected_step"] != training["audit"]["selected_step"]
-                or read(directory/"training/s1_selection800/decision.json") != choice):
-            raise ValueError("Release differs from the S1 standalone selection")
-        summary["selection800"] = choice
-        summary["executions"] += choice["executions"]
+    summary["evaluation_protocol"] = PROTOCOL
+    summary["checkpoint_step"] = training["completed_steps"]
     if "hgi" in training:
         summary["hgi"] = {k: v for k, v in training["hgi"].items() if k != "history"}
         summary["executions"] += training["hgi"]["executions"]
@@ -350,7 +299,9 @@ def verify_release(engine, number, policy, harness):
     receipt = read(folder / "complete.json")
     release = read(folder / "release.json")
     if (
-        release["parent_policy"] != policy
+        release.get("evaluation_protocol") != PROTOCOL
+        or receipt.get("evaluation_protocol") != PROTOCOL
+        or release["parent_policy"] != policy
         or release["parent"] != harness
         or release["round"] != number
         or receipt["release_hash"] != digest(release)
@@ -378,6 +329,26 @@ def verify_release(engine, number, policy, harness):
     return receipt
 
 
+def _completed_report(folder, number, policy, harness, cases):
+    """Reuse a sealed run only when its cases, release and totals still agree."""
+    result = read(folder / "report_complete.json")
+    rows = read(folder / "sealed_reports.json")
+    for arm in ("s1", "hybrid"):
+        if ([r["case"] for r in rows[arm]] != cases
+                or any(type(r["success"]) is not bool for r in rows[arm])):
+            raise ValueError("Invalid sealed report cases")
+    counts = paired_report(rows["s1"], rows["hybrid"])
+    if (result.get("evaluation_protocol") != PROTOCOL
+            or result["round"] != number or result["policy"] != policy
+            or result["harness"] != harness or digest(result["paired"]) != digest(counts)
+            or result["s1"] != [counts["baseline"], len(cases)]
+            or result["hybrid"] != [counts["candidate"], len(cases)]
+            or result["sealed_hash"] != digest(rows)
+            or result["plan_hash"] != digest(read(folder / "report_plan.json"))):
+        raise ValueError("Report does not match the sealed observations")
+    return result
+
+
 def run_reports(engine, number=None):
     """Separate, restartable evaluation command. The training loop never calls this."""
     first = getattr(engine, "first_round", 1)
@@ -400,12 +371,16 @@ def run_reports(engine, number=None):
                 targets.append((n, folder, policy, harness))
         if not targets:
             raise ValueError("No completed V4.2 rounds")
-        getattr(engine.backend, "preflight_report", engine.backend.preflight)(
-            engine.binding
-        )
         cases = report_cases(engine.protocol.seed)
         results = []
+        ready = False
         for n, folder, policy, harness in targets:
+            if (folder / "report_complete.json").exists():
+                results.append(_completed_report(folder, n, policy, harness, cases))
+                continue
+            if not ready:
+                getattr(engine.backend, "preflight_report", engine.backend.preflight)(engine.binding)
+                ready = True
             standalone = engine.collect(
                 f"r{n}/report_s1",
                 cases,
@@ -418,6 +393,15 @@ def run_reports(engine, number=None):
             hybrid = engine.collect(
                 f"r{n}/report_hybrid", cases, policy, harness, "report", n
             )
+            event_ids = set()
+            for rows in (standalone, hybrid):
+                if ([list(r["case"]) for r in rows] != cases or
+                        any(type(r["success"]) is not bool or r.get("valid") is not True
+                            or r.get("source_split") != "report" for r in rows)):
+                    raise ValueError("Expected one valid outcome for each planned report case")
+                event_ids.update(r["event_id"] for r in rows)
+            if len(event_ids) != 2 * len(cases):
+                raise ValueError("Each report episode must have a distinct event ID")
             comparison = paired_report(standalone, hybrid)
             seal(folder, standalone, hybrid)
             freeze(folder / "report_behavior.json", snapshot(hybrid))
@@ -426,7 +410,11 @@ def run_reports(engine, number=None):
                 round=n,
                 policy=policy,
                 harness=harness,
-                executions=1600,
+                evaluation_protocol=PROTOCOL,
+                independent_test=False,
+                plan_hash=digest(read(folder / "report_plan.json")),
+                sealed_hash=digest(read(folder / "sealed_reports.json")),
+                executions=2 * len(cases),
                 s1=[comparison["baseline"], 800],
                 hybrid=[comparison["candidate"], 800],
                 paired=comparison,
@@ -434,7 +422,7 @@ def run_reports(engine, number=None):
             )
             if memory.enabled(engine, n):
                 result["memory"] = memory.totals(hybrid)
-                result.update(independent_test=False, recommendation_origin="R3_task10_revision")
+                result["recommendation_origin"] = ORIGIN
             freeze(folder / "report_complete.json", result)
-            results.append(result)
+            results.append(read(folder / "report_complete.json"))
         return results

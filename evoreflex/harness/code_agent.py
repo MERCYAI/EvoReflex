@@ -65,7 +65,6 @@ def _grid(img: np.ndarray, step: int = 32) -> np.ndarray:
 class CodeSession:
     def __init__(self, runner, task: LiberoTask, obs, rec, harness=None):
         self.r, self.task, self.obs, self.rec = runner, task, obs, rec
-        self._retest_call = 0
         self.t, self.done = 0, False
         self.grip = OPEN
         self.hold_offset = np.zeros(3)  # grasp point - object center (xy), so place puts the object CENTER on target
@@ -106,17 +105,9 @@ class CodeSession:
         if self.route != "code_policy":
             raise ValueError("policy inference is forbidden on this execution route")
         request = {**o, "prompt": prompt}
-        if getattr(self.r.cfg, "stage", "") == "v4_retest":
-            # Existing seeded OpenPI transport. Paired arms share the stream by
-            # policy call index, and a transport retry keeps the same draw.
-            rng = np.random.default_rng([self.r.cfg.seed, self._retest_call])
-            request["_hgi_seed"] = int(rng.integers(0, 2**31))
-            self._retest_call += 1
         for attempt in range(3):
             try:
                 result = self.r.policy.infer(request)
-                if "_hgi_seed" in request and result.get("_hgi_seed") != request["_hgi_seed"]:
-                    raise PolicyExecutionError("Unconfirmed paired policy seed in V4 retest")
                 actions = result["actions"]
                 try:
                     values = np.asarray(actions, dtype=float)
@@ -388,7 +379,7 @@ def _run_code(runner, task: LiberoTask, episode_idx: int):
         from . import v4_runtime as rt
         if (start_mode not in {"s1_first", "hybrid", "code"}
                 or (start_mode == "code") != (s.route == "code")
-                or (start_mode == "s1_first" and stage not in {"v4_discovery", "v4_development", "v4_interaction", "v4_control", "v4_retest"})):
+                or (start_mode == "s1_first" and stage not in {"v4_discovery", "v4_development", "v4_interaction", "v4_control"})):
             raise ValueError("V4 start mode is incompatible with route or split")
     if audit_v3:
         from .feedback import INSTRUCTIONS, UNCERTAIN, Recovery, classify, fingerprint, restrict_policy

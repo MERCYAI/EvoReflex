@@ -16,8 +16,12 @@ from indices 0–9. The reference seed is 7.
 
 This gives 160 S1-first and 160 hybrid discovery episodes. The two arms see
 different initial states within a group. Their per-task counts provide a
-routing signal. Paired retests serve a separate purpose, checking proposed
-Harness changes on matched cases.
+routing signal. Each proposed Harness change uses one observation per
+planned development case and its matching control. A failed safety check
+blocks the change. The final policy and Harness must pass one handoff check
+as a bundle. If it fails, the parent Harness stays in place. Patches that
+require an interaction check can only be combined when the existing
+execution routes match.
 
 S1-first starts with the policy under the native task horizon. The controller
 may then spend up to 400 additional steps on recovery. A recovered episode
@@ -27,7 +31,8 @@ outcome, S2 calls, executed actions, safety events and skill errors.
 ## Task memory
 
 The previous release contributes one recommendation per task. Round 4 reads
-the revised round 3 table. Round 5 reads round 4's released table. Discovery
+the original round 3 discovery profile. Round 5 reads the preceding release's
+verified task memory. Discovery
 supplies the evidence for the new statistics, with older rounds discounted by
 0.7 per round. A different policy contributes a factor of 0.5. Controller and
 relevant patch differences can each contribute another factor of 0.8.
@@ -68,22 +73,17 @@ continuations per point. Training uses the resulting handoff signal and a
 
 ## Evaluation
 
-Three different collections each have a count of 800.
+The `single_pass_v1` protocol fixes the final training update before evaluation.
+[Checkpoint binding](../evoreflex/evolve/v42/checkpoint.py) verifies the
+training receipt and normalization assets. Round 4 uses update 7,000 and
+round 5 uses update 9,000. Open-loop errors are diagnostics only.
 
-| Collection | Construction | Use |
-| --- | --- | --- |
-| Replay | 40 original LIBERO tasks × 20 demonstrations | S1 training |
-| Standalone selection | 80 LIBERO-PRO groups × 10 starts | Choose between the lowest-MAE and lowest-loss nominees |
-| Per-arm report | The same 80 groups × 10 starts | Compare standalone and hybrid on fixed cases |
+[Reporting](../evoreflex/evolve/v42/release.py) runs S1 and the hybrid
+controller on the same 80 task groups, each with initial states 10–19.
+Each arm contributes one outcome per case, including failures. Incomplete
+or duplicate evidence invalidates the report. A completed report is read
+from its sealed records on restart. The 800 original LIBERO demonstrations
+used for replay are a separate training collection.
 
-[Selection](../evoreflex/evolve/v42/selection800.py) evaluates each distinct
-nominee once, ranks by standalone successes, then by lower MAE and earlier
-step. [Reporting](../evoreflex/evolve/v42/release.py) uses initial states
-10–19 and runs separately after release. Each arm has 800 cases.
-
-The round 3 starting prior is retrospective. It compares two S1 runs with
-the hybrid report at task level. The inherited table retains recommendations
-while the new statistics come from discovery. Both this prior and the
-checkpoint selection procedure matter when interpreting report scores. For
-an independent test, reserve additional cases before selection or routing
-calibration and keep their outcomes out of those decisions.
+These are development cases. The [historical results](results.md) came
+from the earlier protocol. New scores require new runs.

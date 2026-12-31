@@ -6,7 +6,7 @@ from ..v3.contracts import TASKS, digest, freeze, read
 from ..v42.routing import key, checked_profile
 
 MODES = ("hybrid", "s1_first", "s1_only")
-ORIGIN = "R3_task10_revision"
+ORIGIN = "discovery_profile_v1"
 
 
 def valid(prior, number, release=None):
@@ -15,7 +15,7 @@ def valid(prior, number, release=None):
         number < 4
         or prior["round"] != target
         or prior["origin"] != ORIGIN
-        or prior["source"] != ("M_revised" if number == 4 else "M_next")
+        or prior["source"] != ("route_next" if number == 4 else "M_next")
         or set(prior["tasks"]) != {key(t) for t in TASKS}
         or any(m not in MODES for m in prior["tasks"].values())
         or prior["counts"] != dict(Counter(prior["tasks"].values()))
@@ -32,42 +32,34 @@ def valid(prior, number, release=None):
 
 
 def extract(folder, number):
-    """Read the R3 amendment once. Thereafter use only the immediately preceding release."""
-    from . import memory, revision
+    """Read only the profile frozen at release, before reports are run."""
+    from . import memory
 
     folder = Path(folder)
     release, done = read(folder / "release.json"), read(folder / "complete.json")
     if release["round"] != number - 1 or done["release_hash"] != digest(release):
         raise ValueError("Previous release changed or skipped")
+    route = checked_profile(folder, "route_next.json", number - 1, release["policy"])
+    if route["profile_id"] != done["execution_profile"]:
+        raise ValueError("Unexpected previous execution profile")
     if number == 4:
-        route = revision.load(folder, release["policy"], release["harness"])
-        table = read(folder / "M_revised.json")
-        if route["parent_profile"] != done["execution_profile"] or route[
-            "memory_id"
-        ] != digest(table):
-            raise ValueError("Unexpected R3 revision")
-        modes = {
-            k: ("hybrid" if v["start"] == "s2_first" else v["start"])
-            for k, v in route["tasks"].items()
-        }
-        if modes != {k: v["strategy"] for k, v in table["M_task"].items()}:
-            raise ValueError("R3 task table and revision disagree")
+        if route.get("retrospective") or route.get("memory_version"):
+            raise ValueError("Expected the original R3 discovery profile")
+        modes = {k: ("hybrid" if v["start"] == "s2_first" else v["start"])
+                 for k, v in route["tasks"].items()}
+        memory_id = route["profile_id"]
     else:
-        route = checked_profile(
-            folder, "route_next.json", number - 1, release["policy"]
-        )
-        if route["profile_id"] != done["execution_profile"]:
-            raise ValueError("Unexpected previous execution profile")
         memory.verify(folder, route, release, done)
         modes = {k: v["start"] for k, v in route["tasks"].items()}
+        memory_id = route["memory_id"]
     prior = dict(
         round=number - 1,
         policy=release["policy"],
         harness=release["harness"],
         release_hash=digest(release),
         origin=ORIGIN,
-        source="M_revised" if number == 4 else "M_next",
-        memory_id=route["memory_id"],
+        source="route_next" if number == 4 else "M_next",
+        memory_id=memory_id,
         profile_id=route["profile_id"],
         counts=dict(Counter(modes.values())),
         tasks=modes,

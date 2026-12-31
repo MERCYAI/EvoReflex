@@ -51,10 +51,6 @@ def capacity(config, protocol, *, serial=False):
         shared_limit=protocol.max_concurrency,
         harness_schedule=protocol.harness_schedule if protocol.pipelined else "wave",
         shared_harness_slots=total,
-        # Up to this many distinct pairs can have one arm running.
-        retest_pairs=total,
-        pair_arms_concurrent=protocol.parallel_retest_arms,
-        retest_pairs_with_both_arms_running=total // 2 if protocol.parallel_retest_arms else 0,
         hgi_per_port=min(slots, 10),
         hgi_workers=min(slots, 10) * len(ports),
         hgi_before_parallel_branches=True,

@@ -10,7 +10,7 @@ simulator, model weights and access to the configured inference service.
 | Input | What the runner checks |
 | --- | --- |
 | Parent run | Release and completion records, replay plans, bridge receipts, learning events and the policy and Harness artifact registries |
-| Memory | Round 4 expects round 3's `M_revised.json` and `route_next_revised.json`. Round 5 expects round 4's `M_next.json` and `route_next.json`. |
+| Memory | Round 4 uses the original `round_3/route_next.json`. Round 5 requires `M_next.json` and `route_next.json` from a completed round 4 under the current protocol. |
 | LIBERO-PRO | Local checkout, simulator config and an [audited initial-state inventory](../evoreflex/evolve/init_inventory.py) covering the discovery and report indices |
 | Policy and replay | Accessible checkpoint and normalization data, plus a catalog of 2,000 original LIBERO demonstrations. See [training](training.md). |
 | Inference | An OpenAI-compatible endpoint accepting the configured multimodal requests, model identifiers and reasoning effort |
@@ -21,11 +21,10 @@ policy with eight patches. Preserve the paths referenced by the predecessor
 archive, including episode arrays and historical Harness files. A policy
 checkpoint alone cannot reconstruct this history.
 
-The round 3 prior can be reconstructed from complete matched records with
-[`revision.build`](../evoreflex/evolve/adaptation/revision.py). Its inputs are the
-round directory, the hybrid report directory, the paired S1 report directory
-and the deployment receipt. Keep these retrospective decisions distinct from
-the original report when comparing releases.
+Use a fresh stage with `evaluation_protocol` set to `single_pass_v1`.
+The runner verifies the parent's frozen routing profile and derives the
+next round's initial task recommendations from it. A report requires a
+release built with this protocol.
 
 ## Configure the deployment
 

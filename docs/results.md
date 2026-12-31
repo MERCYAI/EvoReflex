@@ -1,6 +1,8 @@
 # LIBERO-PRO results by setting
 
-[Overview](../README.md#libero-pro-results) · [Evaluation protocol](protocol.md#evaluation)
+[Overview](../README.md#libero-pro-results) · [Current evaluation protocol](protocol.md#evaluation)
+
+These historical scores predate `single_pass_v1`.
 
 Each setting covers 10 tasks with 10 initial states per task. The tables
 show successes out of 100 for each setting and out of 800 overall. Long
@@ -53,7 +55,7 @@ The round 1 totals for both controllers differ from the archived single runs.
   each group of 10 cases. The Hybrid summary uses those S1 results for 12
   tasks and the original Hybrid results for the other 68.
 
-The reference workflow uses the same 800 cases for checkpoint selection
+The historical workflow used the same 800 cases for checkpoint selection
 and reporting. Round 3 comparisons also informed the initial task memory
 for round 4. Estimating generalization requires separate cases reserved
 before either decision.

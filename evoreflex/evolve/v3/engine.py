@@ -104,12 +104,8 @@ class Engine:
         return self.journal.operation(name, request, run)
 
     def collect(self, name, cases, policy, harness, split, round_number, *, route="code_policy", mode="hybrid",
-                executor=None, retest_start=None, skill_probe=None):
-        # Route the system arm before choosing a collector. Standalone selection and all
-        # learning splits keep the exact original request, including its operation identity.
+                executor=None, skill_probe=None):
         memory_profile = None
-        if name == "r3/report_hybrid_m":
-            raise ValueError("The retrospective R3 diagnostic is read-only")
         if split == "report" and mode == "hybrid" and route == "code_policy" and round_number >= 4:
             from ..adaptation import memory
             if memory.enabled(self, round_number):
@@ -120,14 +116,9 @@ class Engine:
             identity = condition(policy, harness, self.runtime, mode=actual_mode, route=route)
             if self.v4:
                 start = "standalone" if actual_mode == "standalone" else "code" if route == "code" else "hybrid"
-                if split == "retest":
-                    from .contracts import validate_case
-                    validate_case(case, "development")
-                    start = retest_start
                 if start == "hybrid" and split in {"discovery", "development", "interaction", "control"}:
                     start = self.start_modes[tuple(case)]
                 identity["start_mode"] = start
-            # Deliberate repetitions have a different name. Never search a directory for the best outcome.
             request = dict(case=list(case), condition=identity, split=split, round=round_number)
             if decision:
                 request["memory"] = decision
@@ -148,7 +139,7 @@ class Engine:
                 self.store.append(row, split=split, round_number=round_number)
             return row
         # Single-case screen extensions must also use the shared worker pool.
-        # A control or a retest already on that pool calls collect without an executor.
+        # A control already on that pool calls collect without an executor.
         if len(cases) == 1 and not (executor is not None and self.v42 and self.protocol.pipelined):
             return [one(cases[0])]
         if executor is not None:
@@ -246,10 +237,8 @@ class Engine:
         feedback_by_route, behaviors = {}, {}
         if self.v4:
             from ..v4.review import history, review_wave, save_pool
-            if self.v41:
-                from ..v41.review import review_wave
-                if self.v42 and self.protocol.active("B"):
-                    from ..v42.review import review_wave
+            review_version = ("v42" if self.v42 and self.protocol.active("B")
+                              else "v41" if self.v41 else "v4")
 
         def develop_group(group, wave, batch):
             old = [r for r in discovery if r["case"] in group["cases"]]
@@ -262,7 +251,6 @@ class Engine:
                     continue
                 feedback = feedback_by_route.get(slot)
                 if self.v42 and self.protocol.active("B") and feedback and "contribution" in feedback:
-                    # Reserve layouts and their outcomes must never become revision examples.
                     record = feedback["contribution"]
                     review = record.get("review", {})
                     feedback = dict(feedback, contribution=dict(record, review={
@@ -411,50 +399,37 @@ class Engine:
                     list(pool.map(lambda g: develop_group(g, None, {}), groups))
                 else:
                     from ..v41.pipeline import overlap_prepare
-                    budget, used = self.protocol.retest_budget, 0
                     if pipelined:
                         from ..v42.pipeline import HarnessPipeline
-                        pipeline = HarnessPipeline(directory, collectors, limit)
+                        pipeline = HarnessPipeline()
 
                         def advance(group, wave):
                             ready = {}
                             develop_group(group, wave, ready)
-                            cost = 0
                             if ready:
-                                cost = review_wave(self, round_number, directory, wave, ready,
-                                                   budget, pipeline=pipeline)
+                                review_wave(directory, ready, version=review_version)
                                 finish_batch(ready)
-                            return cost, tuple(ready), group["id"] in scheduler.closed
+                            return group["id"] in scheduler.closed
 
                         # Prewarm only immutable Discovery and replay data, once.
                         with overlap_prepare(self, discovery, directory, policy):
-                            used = pipeline.run(pool, groups, advance)
+                            pipeline.run(pool, groups, advance)
                     else:
                         from contextlib import nullcontext
                         for wave in range(4 if scheduler else 2):
                             batch = {}
                             with overlap_prepare(self, discovery, directory, policy) if wave == 1 else nullcontext():
                                 list(pool.map(lambda g: develop_group(g, wave, batch), groups))
-                            available = None if budget is None else budget - used
-                            if wave == 0 and not self.v41:
-                                # Legacy V4 reserves a quarter of its blocks for revisions.
-                                available = budget - (budget // 16) * 4
-                            used += review_wave(self, round_number, directory, wave, batch, available)
+                            review_wave(directory, batch, version=review_version)
                             finish_batch(batch)
                     persist = potential.save if potential else save_pool
                     pool_size = persist(self.root, round_number, directory, groups, patches, records)
                     reviews = [records[pid]["review"] for pid in sorted(records)]
-                    freeze(directory / "retests" / "summary.json", dict(budget=budget, executions=used,
-                           pairs=used // 2, pool_size=pool_size,
-                           **(dict(mode="all_eligible",
-                                   repeat_pairs=sum(r["pairs"] - r["original_cases"] for r in reviews),
-                                   layout_pairs=used // 2 - sum(r["pairs"] - r["original_cases"] for r in reviews))
-                              if budget is None else {}),
-                           costs={key: sum(r["retest_costs"].get(key, 0) for r in reviews)
-                                  for key in ("api_calls", "input_tokens", "output_tokens", "seconds")},
-                           reviewed_repairs=len({tuple(k) for r in reviews for k in r["repairs"]
-                                                 if r["tag"] in {"development_supported", "diagnosis_pending"}}),
-                           deferred_blocks=sum(len(r["deferred"]) for r in reviews)))
+                    freeze(directory / "reviews" / "summary.json", dict(
+                        pool_size=pool_size, patches=len(reviews),
+                        pairs=sum(r["original_cases"] for r in reviews),
+                        reviewed_repairs=len({tuple(k) for r in reviews for k in r["repairs"]
+                                              if r["tag"] in {"development_supported", "diagnosis_pending"}})))
         if scheduler:
             controls = {key: arm.result() for key, arm in pending_controls.items()}
             self.screened_executions = scheduler.save(discovery, controls, patches, records, outcomes)
@@ -597,17 +572,13 @@ class Engine:
                 keys = sorted(common)
                 subset = lambda values: [r for r in values if tuple(r["case"]) in common]
                 single = {p["id"]: subset(outcomes[p["id"]]) for p in (a, b)}
-                changed_route = [p for p in (a, b) if any(r["condition"]["route"] != "code_policy" for r in single[p["id"]])]
-                check_cost = len(keys) * (1 + len(changed_route))
-                # A full frozen common task group is required; never cherry-pick one favorable case.
+                if any(r["condition"]["route"] != "code_policy" for arm in single.values() for r in arm):
+                    continue
+                check_cost = len(keys)
                 if not keys or check_cost > self.protocol.interaction_budget - k_used - reserved:
                     continue
-                freeze(directory / "interaction_plans" / (digest(pair) + ".json"), dict(patches=list(pair), cases=keys,
-                    cost=check_cost, route_rechecks=[p["id"] for p in changed_route]))
-                for patch in changed_route:
-                    treatment = self.backend.materialize(parent, [patch], directory / "harnesses")
-                    single[patch["id"]] = self.collect(f"r{round_number}/interaction/{digest(pair)}/{patch['id']}",
-                        keys, policy, treatment, "interaction", round_number)
+                freeze(directory / "interaction_plans" / (digest(pair) + ".json"),
+                       dict(patches=list(pair), cases=keys, cost=check_cost))
                 combined = self.backend.materialize(parent, [a, b], directory / "harnesses")
                 rows = self.collect(f"r{round_number}/interaction/{digest(pair)}", keys, policy, combined, "interaction", round_number)
                 record = interaction_record(a, b, subset(discovery), single[a["id"]], single[b["id"]], rows, keys)
@@ -742,11 +713,7 @@ class Engine:
                 if training_request["parent_policy"] != policy or training_request["round"] != round_number:
                     raise ValueError("Frozen training pool belongs to a different round/policy")
                 def train_branch():
-                    receipt = self.backend.train(training_request, directory / "training")
-                    if self.v42 and getattr(self.backend,"config",{}).get("s1_selection"):
-                        from ..v42.selection800 import select
-                        receipt = select(self, directory/"training", round_number, receipt)
-                    return receipt
+                    return self.backend.train(training_request, directory / "training")
                 if self.v41:
                     from ..v41.pipeline import execute
                     merge_input=dict(parent=harness,policy=policy,round=round_number,patches=digest(patches),
@@ -887,8 +854,8 @@ class Engine:
                         summary["replay_plan_hash"]=digest(read(directory/"training/replay_plan.json"))
                         summary["grades"]=dict(Counter(
                             r["review"]["grade"] for r in records.values()))
-                    summary["retests"] = read(directory / "retests" / "summary.json")
-                    summary["executions"] = (1600 + len(discovery) + summary["development_executions"] + summary["retests"]["executions"] +
+                    summary["reviews"] = read(directory / "reviews" / "summary.json")
+                    summary["executions"] = (1600 + len(discovery) + summary["development_executions"] +
                         summary["control_executions"] + k_used + summary["admission_executions"])
                     if "hgi" in training:
                         summary["hgi"] = {k: v for k, v in training["hgi"].items() if k != "history"}

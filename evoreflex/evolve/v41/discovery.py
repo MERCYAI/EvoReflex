@@ -8,7 +8,7 @@ from ..v3.sampling import weighted_draw
 
 
 def expand(plan, protocol, history=()):
-    plan.update(schema="v41_discovery", reserved=[], extra_draws=[])
+    plan.update(schema="v41_discovery", extra_draws=[])
     cases = plan["cases"]
     for task, estimate in zip(TASKS, plan["estimates"]):
         remaining = sorted(set(range(10)) - {r["key"][2] for r in cases if tuple(r["key"][:2]) == task})
@@ -31,9 +31,6 @@ def expand(plan, protocol, history=()):
                     )
                     remaining.remove(state)
                     cases.append(dict(key=[*task, state, protocol.seed], reason=reason, start_mode=mode))
-        seen = {e["row"]["case"][2] for e in history if tuple(e["row"]["case"][:2]) == task}
-        unseen = [i for i in remaining if i not in seen][:2]
-        plan["reserved"].append(dict(task=list(task), initials=unseen, shortfall=2 - len(unseen)))
 
 
 def validate(plan, keys):
@@ -51,15 +48,3 @@ def validate(plan, keys):
             for mode in ("s1_first", "hybrid")
         ):
             raise ValueError("Unbalanced extension")
-    if [tuple(r["task"]) for r in plan["reserved"]] != list(TASKS):
-        raise ValueError("Missing reserved tasks")
-    for r in plan["reserved"]:
-        ids = r["initials"]
-        if (
-            len(ids) > 2
-            or len(set(ids)) != len(ids)
-            or r["shortfall"] != 2 - len(ids)
-            or not set(ids) <= set(range(10))
-            or any((*r["task"], i, plan["seed"]) in keys for i in ids)
-        ):
-            raise ValueError("Invalid retest reservation")

@@ -15,7 +15,7 @@ from .evolve.v42 import Protocol, claim_live, guard_live, continuation as cont
 from .evolve.v42.budget import limit_for
 from .evolve.v42.resources import capacity
 from .evolve.v42.runtime import runtime_settings
-from .evolve.v42.selection800 import RULE
+from .evolve.v42.checkpoint import PROTOCOL
 from .evolve.adaptation import inheritance, setting
 from .evolve.adaptation.sampling import (
     ALLOCATION,
@@ -31,7 +31,10 @@ EXAMPLE = ROOT / "configs/experiment.example.json"
 
 def validate_config(config):
     """Check the protocol, capacity and training contract without accessing live assets."""
-    protocol = Protocol(**config["protocol"])
+    try:
+        protocol = Protocol(**config["protocol"])
+    except TypeError as exc:
+        raise ValueError("Unsupported protocol fields. Use the current example config.") from exc
     protocol.validate()
     validate_resources(config, protocol)
     runtime_settings(protocol, config)
@@ -42,12 +45,13 @@ def validate_config(config):
         protocol.rounds not in ROUND_STEPS
         or setting(config, "coverage_sampling") is not True
         or setting(config, "coverage_study")
-        or config.get("s1_selection") != RULE
+        or config.get("evaluation_protocol") != PROTOCOL
+        or "s1_selection" in config
         or protocol.parallel
         or any(getattr(protocol, k) != v for k, v in reference["protocol"].items())
     ):
         raise ValueError(
-            "Expected round 4 or 5 with fixed800 replay and serial S1 selection"
+            "Expected round 4 or 5 with fixed800 replay and single-pass evaluation"
         )
     if asdict(HGI.parse(config)) != reference["hgi"]:
         raise ValueError("Handoff probe settings differ from the collection profile")
@@ -109,7 +113,8 @@ def describe(config, protocol):
         replay_bonus_pp=feedback(setting(config, "retention", []), protocol.rounds),
         max_hgi_continuations=HGI.parse(config).budget,
         resources=capacity(config, protocol),
-        selection=config["s1_selection"],
+        evaluation_protocol=PROTOCOL,
+        checkpoint_step=recipe["steps"],
         report_cases_per_arm=len(TASKS) * 10,
         live_enabled=config.get("live_enabled") is True,
     )

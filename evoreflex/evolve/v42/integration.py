@@ -6,7 +6,7 @@ from ..v3.observations import blocked
 
 
 def bridge_keys(patch, records):
-    # Include reviewed regressions (including reserve layouts), never report cases.
+    # Include all original development cases and recorded regressions.
     losses = records[patch["id"]]["review"].get("losses", [])
     return set(map(tuple, patch["cases"])) | set(map(tuple, losses))
 
@@ -72,14 +72,11 @@ def integrate(
                 return [r for r in rows if tuple(r["case"]) in common]
 
             single = {key: subset(outcomes[key]) for key in pair}
-            rerun = [
-                p
-                for p in (a, b)
-                if any(
-                    r["condition"]["route"] != "code_policy" for r in single[p["id"]]
-                )
-            ]
-            cost = len(keys) * (1 + len(rerun))
+            if any(r["condition"]["route"] != "code_policy"
+                   for arm in single.values() for r in arm):
+                rejected[pid] = dict(reason="incompatible_execution_route", pair=pair)
+                break
+            cost = len(keys)
             if not keys or used + cost + len(needed) > limit:
                 rejected[pid] = dict(reason="unverified_interaction", pair=pair)
                 break
@@ -90,7 +87,6 @@ def integrate(
                     patches=pair,
                     cases=keys,
                     cost=cost,
-                    route_rechecks=[p["id"] for p in rerun],
                 ),
             )
             try:
@@ -101,11 +97,6 @@ def integrate(
                 )
                 break
             name = f"r{number}/interaction/{path}"
-            for patch in rerun:
-                arm = engine.backend.materialize(parent, [patch], folder / "harnesses")
-                single[patch["id"]] = engine.collect(
-                    name + "/" + patch["id"], keys, policy, arm, "interaction", number
-                )
             rows = engine.collect(name, keys, policy, joint, "interaction", number)
             used += cost
             fact = interaction_record(

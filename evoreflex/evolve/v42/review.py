@@ -1,12 +1,7 @@
-"""Equal-layout paired review. V4.1's historical reviewer remains the A control."""
+"""Grade one original observation per distinct development layout."""
 
 from collections import Counter, defaultdict
 from fractions import Fraction
-from functools import partial
-
-from ..v3.contracts import freeze, paired, read
-from ..v4.review import _trial, unstable
-from ..v41.review import _dispatch_pairs, observation
 
 
 def evidence(row):
@@ -19,30 +14,22 @@ def reliable(row):
     return row["win"] and evidence(row) == 2
 
 
-def grade(cases, targets, initial, layer, layouts=()):
-    """Keep the original-case denominator separate from the expanded scope."""
-    original = set(cases)
-    all_cases = dict(cases)
-    for row in layouts:
-        key = tuple(row["case"])
-        if any(k[:3] == key[:3] for k in all_cases):
-            raise ValueError("Duplicate reserve layout")
-        all_cases[key] = [row]
-    if not original or len({k[:3] for k in original}) != len(original):
+def grade(cases, targets, initial, layer):
+    if not cases or len({k[:3] for k in cases}) != len(cases):
         raise ValueError("Expected distinct original layouts")
     tasks = defaultdict(Counter)
-    totals, costs, measured, extra = Counter(), Counter(), Counter(), Counter()
-    wins, losses, direct, effects, progress, changed, mixed = [], [], [], [], [], [], []
+    totals, costs, measured = Counter(), Counter(), Counter()
+    wins, losses, direct, effects, progress, changed = [], [], [], [], [], []
     pairs, seen, verified_tasks = [], set(), set()
     scores = []
     strata = {label: Counter() for label in ("target", "related", "layout")}
-    for key, rows in sorted(all_cases.items()):
-        if not rows:
-            raise ValueError("Missing paired observation")
+    for key, rows in sorted(cases.items()):
+        if len(rows) != 1:
+            raise ValueError("Expected one observation per layout")
         tally = Counter()
-        for i, r in enumerate(rows):
+        for r in rows:
             identity = tuple(r["case"])
-            if identity[:3] != key[:3] or identity in seen:
+            if identity != key or identity in seen:
                 raise ValueError("Mismatched or duplicate paired seed")
             seen.add(identity)
             r["evidence_level"] = evidence(r)
@@ -67,18 +54,10 @@ def grade(cases, targets, initial, layer, layouts=()):
                 tally[field] += int(r[field])
             costs.update(r["cost_delta"])
             measured.update(r["cost_delta"].keys())
-            if i or key not in original:
-                extra.update(r["pair_costs"])
         totals.update(tally)
         win_count, loss_count, n = tally["win"], tally["loss"], len(rows)
         tasks[key[:2]].update(n=1, W=win_count, L=loss_count, pairs=n)
-        bucket = (
-            "layout"
-            if key not in original
-            else "target"
-            if key in targets
-            else "related"
-        )
+        bucket = "target" if key in targets else "related"
         strata[bucket].update(
             layouts=1,
             pairs=n,
@@ -100,7 +79,6 @@ def grade(cases, targets, initial, layer, layouts=()):
             (changed, tally["changed_loss"]),
             (direct, any(reliable(r) and r["direct"] for r in rows)),
             (effects, any(map(reliable, rows))),
-            (mixed, unstable(rows)),
             (progress, any(evidence(r) == 2 for r in rows)),
         ):
             if condition:
@@ -120,7 +98,7 @@ def grade(cases, targets, initial, layer, layouts=()):
         )
         for label, counts in strata.items()
     }
-    observations = [r for rows in all_cases.values() for r in rows]
+    observations = [r for rows in cases.values() for r in rows]
     shared = layer == "control" or (layer == "perception" and len(tasks) > 1)
     scope = not shared or (
         len(verified_tasks) >= 2 and any(r["negative_control"] for r in observations)
@@ -154,7 +132,7 @@ def grade(cases, targets, initial, layer, layouts=()):
         grade=letter,
         reason=reason,
         initial_tag=initial,
-        original_cases=len(original),
+        original_cases=len(cases),
         pairs=sum(map(len, cases.values())),
         observed=dict(totals),
         direct=direct,
@@ -162,13 +140,12 @@ def grade(cases, targets, initial, layer, layouts=()):
         losses=losses,
         changed_losses=changed,
         progress=progress,
-        unstable=mixed,
+        unstable=[],
         deferred=[],
         changed_path_balance=len(direct) - len(changed),
         conservative_balance=len(direct) - len(losses),
         cost_delta=dict(costs),
         cost_pairs=dict(measured),
-        retest_costs=dict(extra),
         causal_claim=False,
         W=totals["win"],
         L=totals["loss"],
@@ -176,8 +153,8 @@ def grade(cases, targets, initial, layer, layouts=()):
         R=len(pairs),
         wins=wins,
         target_wins=[k for k in effects if tuple(k) in targets],
-        related_wins=[k for k in effects if tuple(k) in original - targets],
-        layout_wins=[k for k in effects if tuple(k) not in original],
+        related_wins=[k for k in effects if tuple(k) not in targets],
+        layout_wins=[],
         effect_cases=effects,
         reliable_wins=pairs,
         replicated=pairs if len(pairs) >= 2 else [],
@@ -195,144 +172,3 @@ def grade(cases, targets, initial, layer, layouts=()):
             dict(task=list(k), **c, G=c["W"] - c["L"]) for k, c in sorted(tasks.items())
         ],
     )
-
-
-def review_wave(engine, number, directory, wave, batch, available, *, pipeline=None):
-    if available is not None:
-        raise ValueError("V4.2 requires uncapped eligible retests")
-    folder = directory / "retests"
-    reserves = {
-        tuple(x["task"]): x["initials"]
-        for x in read(directory / "sampling.json")["reserved"]
-    }
-    cases, arms, targets, layers = {}, {}, {}, {}
-    layouts, excluded, jobs, unavailable = (
-        defaultdict(list),
-        defaultdict(list),
-        defaultdict(list),
-        [],
-    )
-    for pid, (group, baseline, current, record) in sorted(batch.items()):
-        old, new = paired(baseline, current, group["cases"])
-        targets[pid] = set(map(tuple, group["original_failures"]))
-        layers[pid] = record["layer"]
-        cases[pid] = {
-            k: [observation(pid, old[k], new[k], layer=layers[pid])]
-            for k in sorted(old)
-        }
-        if record["tag"] == "technical_blocked" or any(
-            v[0]["blocked"] for v in cases[pid].values()
-        ):
-            continue
-        planned = set()
-        for k in sorted(old, key=lambda k: (k not in targets[pid], k)):
-            arms[pid, k] = old[k], new[k]
-            row = cases[pid][k][0]
-            if not reliable(row):
-                if row["loss"]:
-                    jobs[pid].extend([(k, 0, None), (k, 1, None)])
-                continue
-            jobs[pid].append((k, 0, None))
-            pool = reserves.get(k[:2], [])
-            if len(pool) <= wave % 2:
-                jobs[pid].append((k, 1, None))
-                unavailable.append(dict(patch=pid, case=k))
-            elif k[:2] not in planned:
-                planned.add(k[:2])
-                jobs[pid].append((k, 0, (*k[:2], pool[wave % 2], k[3])))
-
-    def trial(pid, key, index, layout, **scheduling):
-        return _trial(
-            engine,
-            number,
-            pid,
-            layout or key,
-            *arms[pid, key],
-            index,
-            observer=partial(observation, layer=layers[pid]),
-            **scheduling,
-        )
-
-    def stopped(pid):
-        return any(r["blocked"] for rows in cases[pid].values() for r in rows) or any(
-            r["blocked"] for r in layouts[pid]
-        )
-
-    used = 0
-    for block in range(2):
-        if pipeline is not None:
-            (pid,) = batch
-            completed = pipeline.dispatch(
-                wave, block, pid, jobs, unavailable, trial,
-                parallel_arms=engine.protocol.parallel_retest_arms,
-            )
-        else:
-            label = f"wave_{wave}_block_{block}"
-            freeze(
-                folder / (label + ".json"), dict(jobs=dict(jobs), unavailable=unavailable)
-            )
-            completed = _dispatch_pairs(
-                jobs,
-                trial,
-                engine.protocol.max_concurrency,
-                folder / "dispatch" / label,
-                first_check=block == 0,
-            )
-        for pid, results in completed.items():
-            used += 2 * len(results)
-            for (k, index, layout), row in zip(jobs[pid], results):
-                if stopped(pid):
-                    excluded[pid].append(
-                        dict(original=k, layout=layout, index=index, observation=row)
-                    )
-                elif layout:
-                    layouts[pid].append(row)
-                else:
-                    cases[pid][k].append(row)
-        if block:
-            break
-        more = defaultdict(list)
-        for pid in sorted(jobs):
-            if stopped(pid):
-                continue
-            observations = [r for rows in cases[pid].values() for r in rows] + layouts[
-                pid
-            ]
-            count = sum(map(reliable, observations))
-            for k in sorted({j[0] for j in jobs[pid]}):
-                rows = cases[pid][k]
-                losses = sum(r["loss"] for r in rows)
-                if (count == 1 and any(map(reliable, rows)) and losses < 2) or (
-                    count and losses == 1 and unstable(rows)
-                ):
-                    more[pid].extend([(k, 2, None), (k, 3, None)])
-        jobs = more
-
-    for pid, (_, _, _, record) in sorted(batch.items()):
-        review = grade(
-            cases[pid], targets[pid], record["tag"], layers[pid], layouts[pid]
-        )
-        costs = Counter(review["retest_costs"])
-        for job in excluded[pid]:
-            costs.update(job["observation"]["pair_costs"])
-            review["pairs"] += int(job["layout"] is None)
-        review["retest_costs"] = dict(costs)
-        review["excluded_after_block"] = len(excluded[pid])
-        if review["tag"] == "technical_blocked":
-            record.update(repair_links=[], progress_links=[])
-        freeze(
-            folder / (pid + ".json"),
-            dict(
-                patch_hash=record["patch_hash"],
-                review=review,
-                excluded_after_block=excluded[pid],
-                layouts=layouts[pid],
-                cases=[
-                    dict(original=list(k), observations=rows)
-                    for k, rows in cases[pid].items()
-                ],
-            ),
-        )
-        record.update(tag=review["tag"], review=review, state=review["tag"])
-        freeze(directory / "contributions" / (pid + ".json"), record)
-    return used

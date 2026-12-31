@@ -60,7 +60,7 @@ def prior(n=4, first=m.FIRST):
     p = dict(
         **release,
         origin=inherit.ORIGIN,
-        source="M_revised" if n == 4 else "M_next",
+        source="route_next" if n == 4 else "M_next",
         tasks=tasks,
         counts=dict(Counter(tasks.values())),
         release_hash=digest(release),
@@ -197,7 +197,7 @@ def test_exclusive_rollout_and_receipt(tmp_path, win, stop, success, steps):
     assert task.i == 0
 
 
-def test_system_and_s1_selection_are_separate(tmp_path, monkeypatch):
+def test_system_and_standalone_reports_are_separate(tmp_path, monkeypatch):
     e = object.__new__(Engine)
     e.root, e.runtime, e.experiment, e.v4 = tmp_path, "r", "test", True
     e.protocol = NS(seed=7, r2_upgrade=True, max_concurrency=5, episode_attempts=1)
@@ -314,19 +314,26 @@ def test_exclusive_worker_arguments(tmp_path, monkeypatch):
     assert Path(argv[1]) == backend.repo / "scripts/collect.py"
 
 
-def test_r3_ties_and_diagnostic_only():
-    from evoreflex.evolve.adaptation.revision import decide
+def test_r3_reads_only_the_discovery_profile(tmp_path):
+    from evoreflex.evolve.adaptation import inheritance
+    from evoreflex.evolve.v3.contracts import digest, freeze, TASKS
+    from evoreflex.evolve.v42.routing import key, VERSION
 
-    assert decide(8, 8, 3, "s2_first")[0] == m.ONLY
-    assert decide(10, 9, 9, m.HYBRID)[0] == m.FIRST
-    assert decide(0, 3, 2, m.HYBRID)[0] == m.FIRST
-    assert decide(9, 9, 9, "s2_first")[0] == "s2_first"
-    assert decide(1, 2, 6, m.FIRST)[0] == m.FIRST
-    e = object.__new__(Engine)
-    with pytest.raises(ValueError, match="diagnostic"):
-        e.collect("r3/report_hybrid_m", [], "p", "h", "discovery", 3)
-    with pytest.raises(ValueError, match="diagnostic"):
-        e.collect("r3/report_hybrid_m", [], "p", "h", "report", 4)
+    release = dict(round=3, policy="p", harness="h")
+    route = dict(round=3, version=VERSION, policy="p",
+                 tasks={key(t): {"start": "s2_first"} for t in TASKS})
+    route["profile_id"] = digest(route)
+    freeze(tmp_path / "release.json", release)
+    freeze(tmp_path / "route_next.json", route)
+    freeze(tmp_path / "complete.json", dict(release_hash=digest(release),
+                                            execution_profile=route["profile_id"]))
+    prior = inheritance.extract(tmp_path, 4)
+    assert prior["counts"] == {"hybrid": 80}
+    assert prior["source"] == "route_next"
+    assert prior["profile_id"] == route["profile_id"]
+    (tmp_path / "route_next.json").write_text("{}", encoding="utf-8")
+    with pytest.raises((ValueError, KeyError)):
+        inheritance.extract(tmp_path, 4)
 
 
 @pytest.mark.parametrize(

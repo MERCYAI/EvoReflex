@@ -16,7 +16,7 @@ class Protocol(Base):
     perception_mode: str = "shadow"
     local_recovery: bool = False
     release_mode: str = "local_v1"
-    harness_schedule: str = "pipeline_arms"
+    harness_schedule: str = "pipeline"
     potential_mode: str = "tiered_v1"
     potential_seed: str = ""
     r2_upgrade: bool = False
@@ -28,26 +28,21 @@ class Protocol(Base):
 
     @property
     def pipelined(self):
-        # Only C-F have the per-group route scheduler and uncapped V4.2 reviews.
-        return self.harness_schedule in ("pipeline", "pipeline_arms") and self.active("C")
-
-    @property
-    def parallel_retest_arms(self):
-        return self.pipelined and self.harness_schedule == "pipeline_arms"
+        return self.harness_schedule == "pipeline" and self.active("C")
 
     def active(self, stage):
         return self.variant >= stage
 
     def validate(self):
-        if self.variant not in tuple("ABCDEF") or self.retest_budget is not None:
-            raise ValueError("Choose A-F with full paired retests")
+        if self.variant not in tuple("ABCDEF"):
+            raise ValueError("Choose a variant from A to F")
         if self.potential_mode not in ("legacy", "tiered_v1"):
             raise ValueError("Unknown potential pool mode")
         if not isinstance(self.potential_seed, str) or (self.potential_seed and
                 (not self.tiered or not Path(self.potential_seed).is_absolute())):
             raise ValueError("An explicit absolute seed path requires tiered V4.2-F")
-        if self.harness_schedule not in ("wave", "pipeline", "pipeline_arms"):
-            raise ValueError("Choose wave, pipeline or pipeline_arms for Harness scheduling")
+        if self.harness_schedule not in ("wave", "pipeline"):
+            raise ValueError("Choose wave or pipeline for Harness scheduling")
         if type(self.max_group_tasks) is not int or not 1 <= self.max_group_tasks <= 40:
             raise ValueError("Invalid task cap")
         if self.perception_mode not in ("shadow", "off", "advisory"):
@@ -83,7 +78,7 @@ class Protocol(Base):
             **(dict(s1_first_recovery_steps=400) if self.s1_first_recovery_steps else {}),
             early_stop=self.active("B"),
             demand_routes=self.active("C"),
-            screening=self.active("D"),
+            development="all_planned_cases",
             experience=self.active("F"),
             tiered_pool=self.tiered,
             **(dict(execution_upgrade="execution_v2", post_discovery_profile=True, verified_return=True, skill_stages=True, retention=True) if self.r2_upgrade else {}),

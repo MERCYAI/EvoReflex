@@ -148,7 +148,7 @@ class LiveBackend:
 
     def preflight_report(self, binding):
         if not hasattr(self.protocol, "variant"):
-            raise ValueError("Independent report requires V4.2")
+            raise ValueError("Release report requires V4.2")
         self.preflight(binding, report_only=True)
 
     def preflight(self, binding, *, report_only=False):
@@ -339,7 +339,7 @@ class LiveBackend:
                 argv += ["--start-mode", identity.get("start_mode", "hybrid")]
             if identity["mode"] != "standalone":
                 argv += ["--harness", self.harness_path(identity["harness"])]
-            if request["split"] in {"admission", "report", "control", "absorption", "retest"}:
+            if request["split"] in {"admission", "report", "control", "absorption"}:
                 argv += ["--no-save-arrays"]  # Formal reports retain logs, never training tensors.
             env, wait_options = self.env, {}
             if hasattr(self.protocol, "variant") and identity["mode"] != "standalone":
@@ -663,7 +663,7 @@ class LiveBackend:
                             skill_funnel=record["execution_metrics"]["skills"])
         payload["projection"] = {"all_candidates_included": True, "all_observed_losses_included": True,
                                  "bounded_code_diffs": True, "full_records": "request evidence_queries within B_merge"}
-        review_rules = ("For V4 use review for post-retest decisions and initial counts for audit. "
+        review_rules = ("For V4 use review for development decisions and initial counts for audit. "
                         "Treat all losses as risk even if the changed path was not observed. Partial progress "
                         "alone never counts as repair. Use review.repairs for exploratory choices. "
                         if self.protocol.v4 else "")
@@ -773,24 +773,14 @@ class LiveBackend:
             if receipt["hgi"]["summary_hash"] != digest(summary):
                 raise ValueError("HGI training receipt does not match frozen probes")
         if hasattr(self.protocol, "variant") and training_request["recipe"].get("replay_mode") == "fixed800":
-            from ..v42.selection import bind_selection
+            from ..v42.checkpoint import bind_final
             schedule = read(directory / "frame_schedule.json")
             if (receipt["recipe"] != training_request["recipe"]
                     or receipt["frame_draws"] != schedule["distribution"]
                     or receipt["manifest_hash"] != schedule["manifest_hash"]
                     or receipt["manifest_hash"] != read(directory / "dataset_manifest.json")["manifest_hash"]):
                 raise ValueError("V4.2 training receipt does not match the frozen schedule and dataset")
-            paired = self.config.get("s1_selection") == "mae_and_loss_then_standalone800"
-            needed = ["mae_nominee.json", "loss_nominee.json"] if paired else ["checkpoint_selection.json"]
-            if not all((directory / f).exists() for f in needed):
-                cpu = dict(env, CUDA_VISIBLE_DEVICES="", JAX_PLATFORMS="cpu",
-                           PYTHONPATH=os.pathsep.join([str(Path(self.config["openpi_root"]) / "src"),
-                                                       env.get("PYTHONPATH", "")]))
-                with (directory / "selection.log").open("ab") as log:
-                    subprocess.run([self.config["training_python"], "-B", "-m",
-                                    "evoreflex.evolve.v42.selection", str(directory.resolve())],
-                                   cwd=self.repo, env=cpu, check=True, stdout=log, stderr=subprocess.STDOUT)
-            receipt = bind_selection(directory, receipt, self.register_policy, nominee="mae" if paired else None)
+            receipt = bind_final(directory, receipt, self.register_policy)
             self.verify_training(receipt)
         else:
             receipt["policy"] = self.register_policy(receipt["checkpoint"], config_name="evoreflex_v3", load_audit=receipt["audit"])
@@ -801,9 +791,8 @@ class LiveBackend:
         verify_training(receipt, v4=self.protocol.v4, config=self.config)
         final = receipt["checkpoint"]
         if hasattr(self.protocol, "variant") and receipt["recipe"].get("replay_mode") == "fixed800":
-            from ..v42.selection import verify_selection
-            verify_selection(receipt, self.registry)
-            final = receipt["final_checkpoint"]
+            from ..v42.checkpoint import verify_final
+            verify_final(receipt, self.registry)
         if self.hgi.enabled:
             record = receipt["hgi"]
             if (record["settings"] != dataclasses.asdict(self.hgi)

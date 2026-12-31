@@ -306,7 +306,7 @@ def report_profile(engine, number, policy, harness):
 def choice(route, case):
     validate_case(case, "report")
     start = route["tasks"][key(case)]["start"]
-    mode = HYBRID if route.get("retrospective") and start == "s2_first" else start
+    mode = start
     if mode not in (ONLY, FIRST, HYBRID):
         raise ValueError("Unknown task recommendation")
     return dict(

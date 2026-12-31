@@ -130,7 +130,7 @@ def refresh(folder, number, policy, harness, plan, history, discovery):
     current.pop("profile_id")
     # Reused Discovery controls saw the original budget hints. Keep those hints on both
     # arms. If a task's parent already evaluated an automatic return, use the same
-    # eligibility on its matching screening cases. Fresh retest pairs use the full update.
+    # eligibility on its matching screening cases.
     locks = sorted({key(r["case"]) for r in discovery if r.get("handoff_reviewed", True)})
     current.update(discovery_count=len(discovery), plan_hash=plan["plan_hash"],
                    paired=dict(prior_id=prior["profile_id"], costs=prior["costs"],
@@ -157,11 +157,8 @@ def load_route(root, request):
     # completed Discovery of its parent. No bridge or report outcome enters the update.
     policy = None if split == "bridge" else request["condition"]["policy"]
     decision = request.get("memory")
-    if decision and number == 3:
-        from ..adaptation.revision import VERSION as revised_version
-        if split != "report" or decision.get("version") != revised_version:
-            raise ValueError("Unexpected R3 memory revision")
-        name = "route_next_revised.json"
+    if decision and number < 4:
+        raise ValueError("Task memory starts at round 4")
     obj = checked_profile(folder, name, number, policy)
     task_id = key(request["case"])
     if decision and (split != "report" or decision["profile_id"] != obj["profile_id"]

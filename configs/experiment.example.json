@@ -4,7 +4,6 @@
     "seed": 7,
     "max_concurrency": 40,
     "interaction_budget": 80,
-    "retest_budget": null,
     "merge_calls": 3,
     "absorption_probes": 8,
     "api_attempts": 3,
@@ -25,7 +24,7 @@
     "local_recovery": false,
     "s1_first_recovery_steps": 400,
     "r2_upgrade": true,
-    "harness_schedule": "pipeline_arms",
+    "harness_schedule": "pipeline",
     "potential_mode": "tiered_v1"
   },
   "hgi": {
@@ -120,7 +119,7 @@
   "replay_catalog": "/path/to/libero_replay_2000/meta/replay_sources.jsonl",
   "experiment_root": "/path/to/round_4/evoreflex_live",
   "live_enabled": false,
-  "s1_selection": "mae_and_loss_then_standalone800",
+  "evaluation_protocol": "single_pass_v1",
   "coverage_sampling": true,
   "train_steps": 7000,
   "retention": [],

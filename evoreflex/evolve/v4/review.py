@@ -1,14 +1,9 @@
-"""V4 development review. A repeated rollout never adds a new initial state.
-
-Developer-only raw pairs stay outside the episode store, HGI, S1 and release.
-The original contribution and all of its training links retain their identities.
-"""
+"""Review each patch using the original paired development outcomes."""
 from __future__ import annotations
 
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 
-from ..v3.contracts import digest, freeze, paired, read, validate_case
+from ..v3.contracts import digest, freeze, paired, read
 from ..v3.observations import behavior_changed, blocked, credit_indices
 from ..v3.patches import V4_REQUIRED
 
@@ -45,51 +40,29 @@ def observe(pid, parent, child):
                 blocked=blocked(parent) or blocked(child))
 
 
-def priority(row, target):
-    if target and row["progress"] and not row["direct"]:
-        # Prefer a new verified operation or a recovery over repeated familiar motion.
-        return 0 if row["new_ops"] or row["recovery"] else 1
-    if row["loss"] or row["direct"]:
-        return 2
-    if target and (row["changed"] or row["triggered"]):
-        return 3
-    return None
-
-
-def unstable(rows):
-    """Spend a second block only if paired outcomes or execution evidence changed."""
-    return len({(r["parent_success"], r["child_success"], r["direct"], r["progress"],
-                 r["changed"]) for r in rows}) > 1
-
-
-def summarize(cases, targets, initial_tag, *, deferred):
-    """One strict majority per original state. Never select the best repetition."""
-    totals, costs, measured, retest_costs = Counter(), Counter(), Counter(), Counter()
-    repairs, direct, losses, related, progress, mixed = [], [], [], [], [], []
+def summarize(cases, targets, initial_tag):
+    """Count each original state once."""
+    totals, costs, measured = Counter(), Counter(), Counter()
+    repairs, direct, losses, related, progress = [], [], [], [], []
     for key, rows in sorted(cases.items()):
-        if len(rows) not in (1, 3, 5) and not rows[-1]["blocked"]:
-            raise ValueError("Incomplete paired retest block")
-        for r in rows[1:]:
-            retest_costs.update(r["pair_costs"])
+        if len(rows) != 1:
+            raise ValueError("Expected one observation per case")
         for r in rows:
             for name in ("win", "loss", "direct", "changed_loss", "changed", "triggered", "shown",
                          "progress", "recovery", "blocked", "parent_success", "child_success"):
                 totals[name] += int(r[name])
             costs.update(r["cost_delta"])
             measured.update(r["cost_delta"].keys())
-        majority = lambda field: sum(r[field] for r in rows) * 2 > len(rows)
-        if majority("direct"):
+        if rows[0]["direct"]:
             direct.append(list(key))
             if key in targets:
                 repairs.append(list(key))
-        if majority("loss"):
+        if rows[0]["loss"]:
             losses.append(list(key))
-        if majority("changed_loss"):
+        if rows[0]["changed_loss"]:
             related.append(list(key))
         if key in targets and any(r["progress"] for r in rows):
             progress.append(list(key))
-        if unstable(rows):
-            mixed.append(list(key))
 
     # A loss without an associated changed action still counts against system
     # retention. It cannot, on its own, prove a defect in the patch.
@@ -99,10 +72,6 @@ def summarize(cases, targets, initial_tag, *, deferred):
         tag, reason = "technical_blocked", "blocked_pair"
     elif initial_tag == "scope_unverified":
         tag, reason = "scope_unverified", "insufficient_control_scope"
-    elif len(direct) == 1 and len(cases[tuple(direct[0])]) == 1 and deferred:
-        # Budget starvation is not corroboration. Keep a one-off repair
-        # available to the exploratory merger but not as regular support.
-        tag, reason = ("diagnosis_pending" if repairs else "potential"), "unreplicated_gain"
     elif direct and (balance > 0 or (balance == 0 and repairs)) and conservative >= 0:
         tag, reason = "development_supported", "direct_evidence"
     elif repairs:
@@ -118,105 +87,40 @@ def summarize(cases, targets, initial_tag, *, deferred):
     return dict(tag=tag, reason=reason, initial_tag=initial_tag, original_cases=len(cases),
                 pairs=sum(map(len, cases.values())), observed=dict(totals),
                 direct=direct, repairs=repairs, losses=losses, changed_losses=related,
-                progress=progress, unstable=mixed, deferred=deferred,
+                progress=progress, unstable=[], deferred=[],
                 changed_path_balance=balance, conservative_balance=conservative,
                 cost_delta=dict(costs), cost_pairs=dict(measured),
-                retest_costs=dict(retest_costs), causal_claim=False)
+                causal_claim=False)
 
 
-def _trial(engine, number, pid, case, old, new, index, observer=observe, *, dispatch_arms=None):
-    # Same initial-state index; different seeds for repetitions, identical within each pair.
-    seed = (case[3] + 1 + int(digest([number, pid, case])[:7], 16) + index) % (2**31)
-    key = [*case[:3], seed]
-    validate_case(key, "development")
-    root = f"r{number}/retest/{pid}/{digest(case)}/{index}"
-    arms = {"parent": old, "candidate": new}
-    order = list(arms) if index % 2 == 0 else list(reversed(arms))
-    def execute(role):
-        c = arms[role]["condition"]
-        row, = engine.collect(root + "/" + role, [key], c["policy"], c["harness"],
-                              "retest", number, route=c["route"], retest_start=c["start_mode"])
-        if row["condition"] != c or row["instruction"] != old["instruction"]:
-            raise ValueError("Retest changed the original execution condition or instruction")
-        return row
+def review_wave(directory, batch, *, version):
+    """Grade saved observations without dispatching additional episodes."""
+    if version not in ("v4", "v41", "v42"):
+        raise ValueError("Unknown review protocol")
+    if version in ("v41", "v42"):
+        from ..v41.review import observation
+        if version == "v42":
+            from ..v42.review import grade
+        else:
+            from ..v41.review import grade
 
-    def finish(results):
-        paired([results["parent"]], [results["candidate"]], [key])
-        return observer(pid, results["parent"], results["candidate"])
-
-    if dispatch_arms is not None:
-        return dispatch_arms(order, execute, finish)
-    return finish({role: execute(role) for role in order}) | {"order": order}
-
-
-def review_wave(engine, number, directory, wave, batch, available):
-    """Issue deterministic two-pair blocks after the whole wave has completed.
-
-    The same plans and journal names must be generated after an interruption,
-    regardless of worker completion order. Each tuple holds one patch version.
-    """
-    folder = directory / "retests"
-    cases, arms, targets, requests = {}, {}, {}, {}
     for pid, (group, baseline, current, record) in sorted(batch.items()):
         old, new = paired(baseline, current, group["cases"])
-        targets[pid] = set(map(tuple, group["original_failures"]))
-        cases[pid] = {k: [observe(pid, old[k], new[k])] for k in sorted(old)}
-        if record["tag"] in {"technical_blocked", "scope_unverified"} or any(
-                v[0]["blocked"] for v in cases[pid].values()):
-            continue
-        for k, values in cases[pid].items():
-            p = priority(values[0], k in targets[pid])
-            if p is not None:
-                arms[pid, k] = old[k], new[k]
-                requests[pid, k] = p
-
-    used = 0
-    deferred = {pid: [] for pid in batch}
-    for block in range(2):
-        # Spread the first block across patches before spending more on a single patch.
-        rank, ordered = Counter(), []
-        for pid, k in sorted(requests, key=lambda x: (requests[x], digest([number, x]))):
-            ordered.append((rank[pid], requests[pid, k], digest([number, pid, k]), pid, k))
-            rank[pid] += 1
-        slots = (available - used) // 4
-        if block == 0 and len(ordered) > slots:
-            slots -= slots // 4  # Preserve room to resolve mixed repeats.
-        chosen = [(pid, k) for _, _, _, pid, k in sorted(ordered)[:slots]]
-        for pid, k in sorted(set(requests) - set(chosen)):
-            deferred[pid].append(dict(case=list(k), additional_pairs=2, block=block))
-        freeze(folder / f"wave_{wave}_block_{block}.json",
-               dict(selected=chosen, available=available-used, requests=len(requests)))
-        if not chosen:
-            break
-
-        # Concurrency across patches only. Stop dispatching a patch at its first
-        # blocked pair, including its other scheduled initial states.
-        by_patch = {}
-        for pid, key in chosen:
-            by_patch.setdefault(pid, []).append(key)
-
-        def run(pid):
-            count = 0
-            for key in by_patch[pid]:
-                for i in (block * 2, block * 2 + 1):
-                    result = _trial(engine, number, pid, key, *arms[pid, key], i)
-                    cases[pid][key].append(result)
-                    count += 2
-                    if result["blocked"]:
-                        return count
-            return count
-
-        with ThreadPoolExecutor(max_workers=engine.protocol.max_concurrency) as pool:
-            used += sum(pool.map(run, by_patch))
-        requests = {(p, k): 0 for p, k in chosen if unstable(cases[p][k])
-                    and not any(r["blocked"] for rows in cases[p].values() for r in rows)}
-    for pid, (_, _, _, record) in sorted(batch.items()):
-        review = summarize(cases[pid], targets[pid], record["tag"], deferred=deferred[pid])
-        freeze(folder / (pid + ".json"), dict(patch_hash=record["patch_hash"], review=review,
-               cases=[dict(original=list(k), observations=v) for k, v in cases[pid].items()]))
+        targets = set(map(tuple, group["original_failures"]))
+        if version == "v4":
+            cases = {k: [observe(pid, old[k], new[k])] for k in sorted(old)}
+            review = summarize(cases, targets, record["tag"])
+        else:
+            layer = record["layer"]
+            cases = {k: [observation(pid, old[k], new[k], layer=layer)] for k in sorted(old)}
+            review = grade(cases, targets, record["tag"], layer)
+        if review["tag"] == "technical_blocked":
+            record.update(repair_links=[], progress_links=[])
+        freeze(directory / "reviews" / (pid + ".json"), dict(
+            patch_hash=record["patch_hash"], review=review,
+            cases=[dict(original=list(k), observations=rows) for k, rows in cases.items()]))
         record.update(tag=review["tag"], review=review, state=review["tag"])
         freeze(directory / "contributions" / (pid + ".json"), record)
-    return used
 
 
 def history(root, round_number, group, route):
@@ -245,7 +149,7 @@ def save_pool(root, number, directory, groups, patches, records):
                          route=patch["capability_route"], reason=record["review"]["reason"],
                          policy=record["base_condition"]["policy"], parent=record["base_condition"]["harness"],
                          progress_events=record["observable_progress_refs"],
-                         evidence_file=f"round_{number}/retests/{pid}.json",
+                         evidence_file=f"round_{number}/reviews/{pid}.json",
                          proposal={k: patch[k] for k in sorted(V4_REQUIRED) if k != "evidence_refs"}))
     seen = set()
     kept = []
